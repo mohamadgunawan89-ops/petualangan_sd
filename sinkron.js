@@ -52,7 +52,9 @@ function gabungHari(x, y) {
   const g = x.kunci !== y.kunci ? ((x.dibuat || 0) >= (y.dibuat || 0) ? x : y) : ((x.dibuat || Infinity) <= (y.dibuat || Infinity) ? x : y);
   // Tanda "Sesi tambahan sudah dipelajari" dari perangkat mana pun ikut terbawa (dulu hilang bila salinan perangkat lain yang menang)
   const baca = [x.remediBaca, y.remediBaca].filter(v => v === x.tgl)[0];
-  return baca && g.remediBaca !== baca ? { ...g, remediBaca: baca } : g;
+  // Kemajuan di awal hari: yang paling kecil (Bahasa Inggris: sisa paling besar) — salinan yang disusun ulang sore hari tidak menggeser target
+  const aw = x.awal && y.awal ? { awal: { tka: Math.min(x.awal.tka, y.awal.tka), ing: Math.max(x.awal.ing, y.awal.ing) } } : {};
+  return { ...g, ...aw, ...(baca ? { remediBaca: baca } : {}) };
 }
 
 /* a = kemajuan di perangkat ini, b = kemajuan di server */

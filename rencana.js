@@ -227,15 +227,52 @@ function catatHarian(r) {
   }
   return { th, st, n: c.t, sel: c.s };
 }
+/* Level yang BARU lulus hari ini (belum pernah lulus sebelum hari ini menurut riwayat) — ikut tersinkron lewat S.log */
+function lulusBaruHariIni() {
+  const h = hariIni(), dulu = new Set(), hasil = new Map();
+  S.log.forEach(x => { if (x.lulus && hariIni(new Date(x.t)) < h) dulu.add(x.m + "|" + x.L); });
+  S.log.forEach(x => { const k = x.m + "|" + x.L;
+    if (x.lulus && hariIni(new Date(x.t)) === h && !dulu.has(k) && !hasil.has(k) && cariMisi(x.m) && dataMisi(x.m).lv >= x.L) hasil.set(k, { m: x.m, L: +x.L }); });
+  return [...hasil.values()];
+}
+const grupTugas = t => (t.jenis === "sub" || cariMisi(t.m).pulau === "big" ? "ing" : "tka");
+/* Susun ulang tugas hari ini TANPA melupakan yang sudah dikerjakan hari ini (10 Des 2026).
+   Dulu, bila daftar disusun ulang siang/sore (pengaturan berubah atau perangkat lain), level yang sudah lulus pagi
+   dianggap kemajuan "sebelum hari ini" dan diganti level berikutnya, sehingga di Dasbor Ortu selalu "kurang".
+   Kini: tugas yang sudah dimulai/beres + level yang baru lulus hari ini tetap tercantum (tercentang), dan jatah baru
+   dikurangi sebanyak itu. */
+function susunTugasHari(lama, baru, lulus) {
+  const tetap = (lama || []).filter(t => statusTugas(t).sel > 0).map(t => ({ ...t }));
+  lulus.slice().sort((a, b) => (a.m === b.m ? a.L - b.L : a.m < b.m ? -1 : 1)).forEach(({ m, L }) => {
+    if (tetap.some(t => t.jenis === "level" && t.m === m && L >= t.dari && L <= t.sampai)) return;
+    const akhir = tetap[tetap.length - 1];
+    if (akhir && akhir.hi && akhir.m === m && akhir.sampai === L - 1) akhir.sampai = L; else tetap.push({ jenis: "level", m, dari: L, sampai: L, hi: 1 }); });
+  const potong = { tka: 0, ing: 0 };
+  tetap.forEach(t => { if (t.jenis === "level" || t.jenis === "sub") potong[grupTugas(t)] += t.sampai - t.dari + 1; });
+  const hasil = (baru || []).filter(t => {
+    if (t.jenis === "level" || t.jenis === "sub") { const x = tetap.find(x => x.jenis === t.jenis && x.m === t.m && x.dari <= t.sampai && t.dari <= x.sampai);
+      if (x) { potong[grupTugas(t)] -= Math.min(x.sampai, t.sampai) - Math.max(x.dari, t.dari) + 1; return false; } return true; }
+    return !tetap.some(x => x.jenis === t.jenis && (x.tid || "") === (t.tid || "")); }).map(t => ({ ...t }));
+  for (let i = hasil.length - 1; i >= 0; i--) { const t = hasil[i]; if (t.jenis !== "level" && t.jenis !== "sub") continue;
+    const g = grupTugas(t), n = t.sampai - t.dari + 1; if (potong[g] <= 0) continue;
+    if (n <= potong[g]) { potong[g] -= n; hasil.splice(i, 1); } else { t.sampai -= potong[g]; potong[g] = 0; } }
+  return [...tetap, ...hasil];
+}
 /* Tugas hari ini dibekukan sejak pertama dilihat */
 function tugasHariIni(r) {
   const h = hariIni();
-  const kunci = JSON.stringify([S.tka, aturRencana(), liburPilihan(), cepatPilihan(), S.hariTes || {}]);   // pengaturan berubah → susun ulang tugas hari ini
+  // Kunci dinormalkan (urutan pilihan hari tes bisa berbeda antarperangkat → dulu memicu susun ulang bolak-balik)
+  const ht = Object.keys(S.hariTes || {}).sort().map(k => [k, S.hariTes[k].w]);
+  const kunci = JSON.stringify([S.tka, aturRencana(), liburPilihan(), cepatPilihan(), ht]);   // pengaturan berubah → susun ulang tugas hari ini
   if (!S.rencanaHari || S.rencanaHari.tgl !== h || S.rencanaHari.kunci !== kunci) {
     const d = r.hari && r.hari[0] && r.hari[0].tgl === h ? r.hari[0] : null;
-    const baca = S.rencanaHari && S.rencanaHari.remediBaca === h ? { remediBaca: h } : {};   // tanda "sudah dipelajari" tidak hilang saat disusun ulang
-    S.rencanaHari = { ...baca, tgl: h, kunci, dibuat: Date.now(), jenis: d ? d.jenis : "libur", tugas: d ? d.tugas : [],
-      awal: { tka: totalLevelTKA() - PULAU_TKA.reduce((s, pl) => s + sisaLevel(pl).length, 0), ing: sisaInggris().reduce((s, x) => s + x.biaya, 0) } }; simpanData(false);
+    const lama = S.rencanaHari && S.rencanaHari.tgl === h ? S.rencanaHari : null, lulus = lulusBaruHariIni();
+    const kiniTka = totalLevelTKA() - PULAU_TKA.reduce((s, pl) => s + sisaLevel(pl).length, 0), kiniIng = sisaInggris().reduce((s, x) => s + x.biaya, 0);
+    const baruTka = lulus.filter(x => PULAU_TKA.includes(cariMisi(x.m).pulau)).length;
+    S.rencanaHari = { ...(lama && lama.remediBaca === h ? { remediBaca: h } : {}), tgl: h, kunci, dibuat: Date.now(), jenis: d ? d.jenis : "libur",
+      tugas: susunTugasHari(lama && lama.tugas, d ? d.tugas : [], lulus),
+      awal: { tka: Math.min(lama && lama.awal ? lama.awal.tka : Infinity, kiniTka - baruTka), ing: Math.max(lama && lama.awal ? lama.awal.ing : 0, kiniIng) } };
+    simpanData(false);
   }
   return S.rencanaHari;
 }
@@ -248,7 +285,9 @@ function targetHariIni(r, x, k) {
     const pl = cariMisi(t.m).pulau; if ((k === "tka") !== PULAU_TKA.includes(pl) || (k === "ing" && pl !== "big")) return;
     const st = statusTugas(t), f = t.jenis === "sub" ? 2 : 1; n += st.n * f; sel += st.sel * f; });
   const awalHari = th.awal && th.awal.tka !== undefined ? (k === "tka" ? th.awal.tka - S.rencanaAwal.sudah : S.rencanaAwalIng.sisa - th.awal.ing) : null;
-  const sebelum = Math.max(0, Math.min(x.dikerjakan, awalHari !== null ? awalHari : x.dikerjakan - sel));
+  // Pengaman: kemajuan sebelum hari ini tidak boleh melebihi (nyata − level TKA yang baru lulus hari ini menurut riwayat)
+  const dariLog = k === "tka" ? x.dikerjakan - lulusBaruHariIni().filter(y => PULAU_TKA.includes(cariMisi(y.m).pulau)).length : Infinity;
+  const sebelum = Math.max(0, Math.min(x.dikerjakan, dariLog, awalHari !== null ? awalHari : x.dikerjakan - sel));
   const harap = sebelum + n, selisih = x.dikerjakan - harap, sat = k === "tka" ? "level" : "tugas";
   return { ...x, harap, selisih, kls: selisih > 0 ? "cepat" : selisih === 0 ? "pas" : "kejar",
     teks: selisih > 0 ? `🚀 Lebih ${selisih} ${sat} dari target` : selisih === 0 ? (n ? "✅ Target hari ini tercapai" : "👍 Sesuai jadwal") : `⏳ Hari ini kurang ${-selisih} ${sat}` };
