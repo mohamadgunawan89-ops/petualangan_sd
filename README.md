@@ -13,7 +13,8 @@ kumpulkan piala. Halaman statis (GitHub Pages), kemajuan disimpan di perangkat d
 | `soal/bahasa-*.js` | Pulau Bahasa Indonesia (3 jurus membaca) |
 | `soal/inggris*.js` | **Pulau Bahasa Inggris** (11 Okt 2026) |
 | `postes.js` | Pos Tes (30 soal, 75 menit, lulus 70); bobot per pos di `BOBOT_TES` |
-| `app.js` | tampilan, piala, Tantangan Harian, Dasbor Ortu, suara |
+| `app.js` | tampilan, piala, Tantangan Harian, halaman Orang Tua, suara |
+| `dasbor.js` | Dasbor Ortu (19 Des 2026): posisi anak saat ini, minggu ini, perlu perhatian, kemajuan per pelajaran (batang 10 level per misi), rincian lengkap yang dilipat |
 | `sinkron.js` + `config.js` | sinkron Kode Anak |
 
 ## Pulau Bahasa Inggris (11 Okt 2026)

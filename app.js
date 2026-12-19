@@ -478,36 +478,7 @@ function isiOrtu() { ({ dasbor: ortuDasbor, materi: ortuMateri, atur: ortuAtur }
 
 /* Lama dalam detik → "45 dtk", "12 mnt", "1 j 5 mnt" */
 const lamaTeks = (dtk, kosong = "–") => { dtk = Math.round(dtk || 0); if (!dtk) return kosong; if (dtk < 60) return dtk + " dtk"; const m = Math.round(dtk / 60); return m < 60 ? m + " mnt" : `${Math.floor(m / 60)} j${m % 60 ? " " + (m % 60) + " mnt" : ""}`; };
-function ortuDasbor(el) {
-  const tot = MISI.reduce((s, m) => s + dataMisi(m.id).total, 0), ben = MISI.reduce((s, m) => s + dataMisi(m.id).benar, 0);
-  const logMinggu = S.log.filter(x => Date.now() - x.t < 7 * 864e5), minggu = logMinggu.length;
-  const detikTotal = MISI.reduce((s, m) => s + (dataMisi(m.id).detik || 0), 0), detikMinggu = logMinggu.reduce((s, x) => s + (x.dt || 0), 0);
-  const posisi = (m, d) => (misiSelesai(m.id) ? "Selesai 🏆" : level1Terkunci(m.id) ? `🎧 ${subTuntas(m.id)}/5<small>Dengar &amp; Baca${ingLihat(m.id).b ? ` · baca ${ingLihat(m.id).b}%` : ""}</small>`
-    : !d.lv && !d.total ? "–" : `Level ${d.lv + 1}<small>${d.lv} lulus</small>`);
-  const baris = PULAU.map(p => `<tr class="kelompok"><td colspan="5">${p.ikon} ${p.judul}</td></tr>` + misiPulau(p.id).map(m => { const d = dataMisi(m.id); return `<tr><td>${m.ikon} ${m.judul}</td><td class="angka posisi">${posisi(m, d)}</td><td class="angka">${bintangMisi(m.id)}</td><td class="angka posisi">${d.total ? `${Math.round(d.benar / d.total * 100)}%<small>${d.total - d.benar}× salah</small>` : "–"}</td><td class="angka">${lamaTeks(d.detik)}</td></tr>`; }).join("")).join("");
-  const jamTgl = x => { const d = new Date(x); return `${tglIndo(hariIni(d))}, ${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`; };
-  const nmSub = (x, m) => (typeof NAMA_SUB !== "undefined" && typeof lvIng === "function" && lvIng(m.id) ? NAMA_SUB[jenisIng(lvIng(m.id))][x.n] : "");
-  const barisIng = x => { const m = cariMisi(x.m); if (!m) return "";
-    const [judul, hasil] = x.j === "sub" ? [`🎧 Sub level ${x.n + 1}${nmSub(x, m) ? ` · ${nmSub(x, m)}` : ""}`, `${x.p >= ING_LULUS_SUB ? "✅ tuntas" : "belum tuntas"} · ${x.b}/${ING_SOAL_SUB} benar (${x.p}%)`]
-      : x.j === "baca" ? ["🎤 Baca &amp; Koreksi", `${x.p >= bacaMin() ? "✅" : "🟡"} ${x.p}% kata terbaca tepat`] : ["🎧 Dengarkan teks", "✅ seluruh teks didengarkan"];
-    return `<li><span class="ket">${jamTgl(x.t)}</span><span>${m.ikon} ${m.judul} · <b>${judul}</b></span><span class="ket">${hasil}</span></li>`; };
-  const akhir = [...S.log.slice(-8), ...(S.logIng || []).slice(-8).map(x => ({ ...x, ing: 1 }))].sort((p, q) => q.t - p.t).slice(0, 8).map(x => { if (x.ing) return barisIng(x); const m = cariMisi(x.m); if (!m) return ""; const hasil = x.lulus === undefined ? `${x.b} benar` : x.lulus ? `✅ lulus · ${x.b}/${x.n} benar langsung` : "belum lulus";
-    const lama = (x.s !== undefined ? ` · ❌ ${x.s}× salah` : "") + (x.dt ? ` · ⏱️ ${lamaTeks(x.dt)}` : "");
-    return `<li><span class="ket">${jamTgl(x.t)}</span><span>${m.ikon} ${m.judul} · <b>Level ${x.L}</b></span><span class="ket">${hasil}${lama}</span></li>`; }).join("");
-  const lemah = MISI.filter(m => dataMisi(m.id).total >= 10).sort((a, b) => dataMisi(a.id).benar / dataMisi(a.id).total - dataMisi(b.id).benar / dataMisi(b.id).total).slice(0, 3);
-  el.innerHTML = `<div class="kartu"><div class="statistik"><div><b>${fmt(tot)}</b>soal dikerjakan</div><div><b>${tot ? Math.round(ben / tot * 100) : 0}%</b>jawaban benar</div><div><b>${minggu}</b>level minggu ini</div></div>
-      <p class="ket" style="margin:12px 0 0">⏱️ Waktu belajar: <b>${lamaTeks(detikTotal, "belum tercatat")}</b>${detikMinggu ? ` · minggu ini <b>${lamaTeks(detikMinggu)}</b>` : ""}</p>
-      ${lemah.length ? `<p class="ket" style="margin:12px 0 0">Perlu latihan tambahan: <b>${lemah.map(m => m.judul).join(", ")}</b> (akurasi terendah). Rinciannya di kartu <b>🔍 Di mana anak kesulitan</b>.</p>` : ""}
-      ${S.sinkron?.kode ? `<p class="ket" style="margin:12px 0 0">☁️ Tersimpan online (Kode Anak <b>${kodeTampil(S.sinkron.kode)}</b>)${S.sinkron.terakhir ? `, terakhir ${jamPendek(S.sinkron.terakhir)}` : ""}${S.sinkron.tertunda ? " · ada perubahan yang belum terkirim" : ""}.</p>`
-        : `<p class="ket" style="margin:12px 0 0">${S.sinkronMati ? "📱 Penyimpanan online dimatikan di perangkat ini; data hanya ada di perangkat ini. Nyalakan lagi di <b>Pengaturan → Kode Anak</b>." : "⏳ Kode Anak dibuat otomatis begitu perangkat ini tersambung internet. Untuk melihat kemajuan dari HP anak di sini, pilih <b>Pengaturan → Sudah punya Kode Anak?</b>."}</p>`}</div>
-    ${htmlLaporanOrtu()}
-    ${htmlKesulitanOrtu()}
-    ${htmlRencanaOrtu()}
-    ${htmlPosTesOrtu()}
-    <div class="kartu"><h3>Aktivitas terakhir</h3>${akhir ? `<ul class="daftar-aktivitas">${akhir}</ul>` : '<p class="ket" style="margin:6px 0 0">Belum ada level yang diselesaikan di perangkat ini.</p>'}</div>
-    <div class="kartu"><h3>Kemajuan per misi</h3><p class="ket" style="margin:4px 0 8px"><b>Posisi</b> = level yang sedang dikerjakan (dan banyak level yang sudah lulus) · <b>Hasil</b> = persen jawaban benar dan berapa kali salah · <b>Waktu</b> = lama mengerjakan soal di misi itu (satu soal dihitung paling lama 5 menit).</p><div style="overflow-x:auto"><table class="tabel-laporan"><thead><tr><th>Misi</th><th>Posisi</th><th>⭐</th><th>Hasil</th><th>Waktu</th></tr></thead><tbody>${baris}</tbody></table></div></div>`;
-  pasangLaporanOrtu(el); pasangKesulitanOrtu(el);
-}
+/* ortuDasbor: lihat dasbor.js */
 
 /* Materi & Level Soal: susunan pulau → pos → misi → 10 level, dengan contoh soal dan uji coba */
 const BENTUK = { isian: "Isian singkat", pg: "Pilihan ganda", bs: "Benar–salah", pgk: "PG kompleks" };

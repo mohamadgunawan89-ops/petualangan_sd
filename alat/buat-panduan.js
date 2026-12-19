@@ -11,7 +11,7 @@
 const fs = require("fs"), path = require("path"), os = require("os"), { spawn } = require("child_process");
 
 const AKAR = path.join(__dirname, ".."), NAMA = "Panduan_Petualangan_TKA_SD";
-const JUDUL = "Panduan Petualangan TKA SD", VERSI = "18 Oktober 2026";
+const JUDUL = "Panduan Petualangan TKA SD", VERSI = "19 Desember 2026";
 
 /* ================= Isi panduan =================
    Blok: H1/H2/H3 (judul, dinomori otomatis), P (paragraf), UL/OL (daftar), TB (tabel: kepala, baris, lebar relatif),
@@ -208,18 +208,39 @@ const ISI = [
   P("Bahasa Inggris ikut rencana hanya bila orang tua mengisi **Target selesai Bahasa Inggris**. Ini program jangka panjang: tanggalnya boleh sesudah TKA, bahkan beberapa tahun lagi. Sebelum TKA (selama materi TKA masih ada), Bahasa Inggris memakai paling banyak **separuh** waktu belajar; sesudah TKA seluruh waktu untuk Bahasa Inggris. Satu sub level Dengar & Baca dihitung **2 tugas**. Bila waktunya tidak cukup, ringkasan memberi perkiraan tanggal selesai dan menit yang dibutuhkan."),
 
   H1("Membaca Dasbor Ortu"),
-  P("Buka **👨‍👩‍👧 Orang Tua → 📊 Dasbor Ortu**. Isinya dari atas ke bawah:"),
-  OL("Kartu ringkasan", "📲 Laporan untuk keluarga", "🔍 Di mana anak kesulitan", "Target vs kemajuan nyata (dengan Catatan 14 hari terakhir)", "Pos Tes", "Simulasi TKA", "Aktivitas terakhir", "Kemajuan per misi"),
-  H2("Kartu ringkasan"),
-  STAT("Gambaran kartu ringkasan (angka hanya contoh)", ["1.240", "soal dikerjakan"], ["82%", "jawaban benar"], ["17", "level minggu ini"]),
-  TB(["Bagian", "Arti", "Cara membaca"], [
-    ["**soal dikerjakan**", "Seluruh jawaban di level misi, termasuk nomor yang diulang.", "Ukuran banyaknya latihan."],
-    ["**jawaban benar**", "Persen benar dari seluruh jawaban itu.", "≥ 80% baik; < 60% perlu pendampingan."],
-    ["**level minggu ini**", "Banyak level yang dimainkan sampai akhir dalam 7 hari terakhir, **lulus maupun belum**.", "Bandingkan dengan Aktivitas terakhir: banyak \"belum lulus\" berarti anak tertahan."],
-    ["**⏱️ Waktu belajar**", "Total waktu mengerjakan soal, dan waktu minggu ini.", "Setiap soal paling lama dihitung 5 menit."],
-    ["**Perlu latihan tambahan**", "Tiga misi dengan akurasi terendah (minimal 10 soal).", "Mulailah pendampingan dari misi ini."],
-    ["**☁️ Tersimpan online**", "Kode Anak, waktu sinkron terakhir, dan apakah ada perubahan yang belum terkirim.", "Bila lama tidak berubah, minta anak membuka aplikasi saat ada internet."],
-  ], [1.6, 2.6, 2.2]),
+  P("Buka **👨‍👩‍👧 Orang Tua → 📊 Dasbor Ortu**. Dasbor disusun supaya pertanyaan terpenting terjawab paling atas: **\"Anak saya sekarang di level mana?\"** Isinya dari atas ke bawah:"),
+  OL("**Posisi saat ini**: misi dan level yang sedang dikerjakan", "**Minggu ini**: empat angka utama 7 hari terakhir", "**Perlu perhatian**: paling banyak 3 level yang menahan anak", "**Kemajuan per pelajaran**: level tiap misi, per pulau",
+    "**📲 Laporan untuk keluarga**", "**Rincian lengkap** (dilipat): 🔍 Di mana anak kesulitan, 📅 Target vs kemajuan nyata, 📝 Pos Tes & Simulasi TKA, 🕘 Aktivitas terakhir"),
+  P("Bagian yang dilipat dibuka dengan mengetuk judulnya, dan ditutup dengan mengetuknya lagi. Setiap judul memberi ringkasan satu baris, jadi isinya cukup dibuka bila perlu. Bagian yang sedang terbuka tetap terbuka saat data diperbarui dari HP anak."),
+  KOTAK("saran", "Hanya punya waktu sebentar?", "Baca kartu **Posisi saat ini** dan **Perlu perhatian** saja. Bila \"Terakhir belajar\" sudah beberapa hari lalu, ajak anak berlatih. Bila ada level di Perlu perhatian, dampingi anak di level itu."),
+  H2("Posisi saat ini"),
+  STAT("Gambaran kartu Posisi saat ini (contoh)", ["Pecahan", "sedang mengerjakan"], ["7 dari 10", "level"], ["6", "level sudah lulus"]),
+  TB(["Bagian", "Arti"], [
+    ["**Sedang mengerjakan**", "Misi yang belum selesai dan paling baru dikerjakan anak, beserta pulau dan pos/jurusnya."],
+    ["**Angka besar \"N dari 10 level\"**", "Level yang sedang dikerjakan di misi itu. Semua level di bawahnya sudah lulus. Misi Bahasa Inggris yang masih di tahap awal tampil **🎧 Dengar & Baca x/5**."],
+    ["**Batang 10 kotak**", "Hijau = level sudah lulus, kotak bergaris = level yang sedang dikerjakan, abu-abu = belum."],
+    ["**Lencana tingkat**", "Tingkat kesulitan level itu (Sangat Mudah, Mudah, Sedang, Sulit, Setara TKA, Di Atas TKA, Bos Terakhir), banyak level yang lulus, dan persen benar di misi itu."],
+    ["**Label kanan atas**", "Status jadwal TKA: 🚀 Lebih cepat, 👍 Sesuai jadwal, atau ⏳ Tertinggal (lihat 4.3). Hanya muncul bila tanggal TKA sudah diisi."],
+    ["**Baris bawah**", "Kapan terakhir belajar, 🔥 hari berturut-turut (bila 2 hari atau lebih), dan H-… menuju TKA."],
+  ], [2, 4.4]),
+  H2("Minggu ini"),
+  TB(["Kotak", "Arti", "Warna"], [
+    ["**hari belajar**", "Dari 7 hari terakhir, berapa hari anak mengerjakan level, Dengar & Baca, atau tugas rencana.", "Hijau 5–7 hari, kuning 3–4, merah 0–2."],
+    ["**level lulus**", "Banyak level yang **lulus** dalam 7 hari terakhir. Level yang belum lulus tidak dihitung.", "–"],
+    ["**jawaban benar**", "Persen benar di level misi dalam 7 hari terakhir, termasuk nomor yang diulang.", "Hijau ≥ 80%, kuning 65–79%, merah < 65%."],
+    ["**waktu mengerjakan**", "Total waktu mengerjakan soal level. Satu soal paling lama dihitung 5 menit.", "–"],
+  ], [1.6, 3.2, 1.8]),
+  H2("Perlu perhatian"),
+  P("Paling banyak **3 level yang sedang menahan anak**: level yang belum lulus sampai sekarang dengan akurasi di bawah 70% (minimal 5 jawaban) atau yang sudah 2× atau lebih belum lulus. Setiap baris menyebut misi, level, berapa kali belum lulus, dan persen benar **di level itu**. Titik merah = masih tertahan di level itu. Tombol **Lihat soal yang salah** membuka bagian 🔍 Di mana anak kesulitan. Bila tidak ada, kartu menampilkan **👍 Tidak ada yang perlu dikhawatirkan**."),
+  H2("Kemajuan per pelajaran"),
+  P("Satu kartu untuk setiap pulau (Matematika, Bahasa Indonesia, Bahasa Inggris): banyak level yang lulus dari seluruh level (mis. **21/200 level**), batang kemajuan, misi yang sedang dikerjakan, persen benar, dan banyak misi selesai. Ketuk kartunya untuk membuka daftar semua misi, dikelompokkan per pos/jurus. Pelajaran yang sedang dikerjakan anak terbuka sendiri saat dasbor dibuka."),
+  TB(["Bagian baris misi", "Arti"], [
+    ["**Nama misi**", "Di bawahnya: persen benar dan lama mengerjakan soal di misi itu (bila sudah dimulai)."],
+    ["**Batang 10 level**", "Sama seperti di Posisi saat ini: hijau lulus, bergaris sedang dikerjakan, abu-abu belum."],
+    ["**Status**", "\"Level N\" = level yang sedang dikerjakan; \"Selesai 🏆\" = Level 10 lulus; \"Belum mulai\"; atau \"🎧 Dengar & Baca x/5\" untuk misi Bahasa Inggris di tahap awal."],
+    ["**Latar biru muda**", "Misi yang sedang dikerjakan di pulau itu."],
+  ], [1.8, 4.6]),
+  KOTAK("info", "Cara membaca", "Persen benar di bawah 60% pada sebuah misi berarti konsepnya belum kuat: buka misi itu di **Materi & Level Soal** untuk melihat contoh soalnya. Waktu lama tetapi level tidak naik berarti anak kesulitan."),
   H2("Laporan untuk keluarga"),
   P("Kartu **📲 Laporan untuk keluarga** menyusun pesan WhatsApp berisi ringkasan dan saran, siap dikirim ke grup keluarga (misalnya untuk ibu atau kakak). Isinya disusun aplikasi dari data anak:"),
   TB(["Bagian pesan", "Isi"], [
@@ -233,6 +254,7 @@ const ISI = [
   ], [1.8, 4.6]),
   P("Ketuk **Lihat & ubah isi pesan** untuk membaca atau mengubah teksnya (mis. mengganti nama panggilan anak). **💬 Kirim via WhatsApp** membuka WhatsApp; pilih grup keluarga lalu kirim. **📤 Bagikan…** memakai menu bagikan HP, **📋 Salin teks** menyalin teks untuk ditempel di mana saja. Tombol **↺ Susun ulang** mengembalikan teks dari data terbaru."),
   KOTAK("awas", "Kode Anak tidak ikut dikirim", "Pesan ini sengaja tidak memuat Kode Anak. Siapa pun yang memegang kode itu bisa mengubah kemajuan anak. Bila anggota keluarga lain ingin memantau sendiri, masukkan kodenya langsung di HP mereka (**Pengaturan → Sudah punya Kode Anak?**)."),
+  KOTAK("info", "Rincian lengkap", "Empat bagian berikut (Di mana anak kesulitan, Target vs kemajuan nyata, Pos Tes & Simulasi TKA, Aktivitas terakhir) ada di bawah judul **Rincian lengkap** dalam keadaan terlipat. Ketuk judulnya untuk membuka."),
   H2("Di mana anak kesulitan"),
   P("Kartu **🔍 Di mana anak kesulitan** menjawab: **\"Materi mana yang membuat anak tersendat, dan salahnya seperti apa?\"** Isinya tiga bagian:"),
   TB(["Bagian", "Arti", "Cara membaca"], [
@@ -281,14 +303,8 @@ const ISI = [
   P("Tabel nilai terbaik setiap paket 1–10 untuk Matematika dan Bahasa Indonesia. **Sel hijau = tuntas (≥ 70)**, \"–\" = belum dikerjakan. Karena soal tiap paket tetap, mengerjakan ulang paket yang sama menunjukkan apakah anak sudah memahami pembahasannya."),
   H2("Aktivitas terakhir"),
   P("Delapan kegiatan terakhir yang dimainkan sampai selesai: waktu, misi, level, lalu hasilnya, mis. **\"✅ lulus · 4/5 benar langsung · ❌ 1× salah · ⏱️ 3 mnt\"** atau **\"belum lulus\"**. Jumlah salah mencakup semua putaran, termasuk yang diulang dari nomor 1. Latihan Dengar & Baca Bahasa Inggris juga tampil: **🎧 Sub level N** (nilai dan tuntas atau belum), **🎤 Baca & Koreksi** (persen kata terbaca tepat), dan **🎧 Dengarkan teks** (seluruh teks sudah didengarkan). Tantangan Harian dan tes tidak tampil di sini."),
-  H2("Kemajuan per misi"),
-  P("Tabel semua misi, dikelompokkan per pulau."),
-  TB(["Kolom", "Arti", "Cara membaca"], [
-    ["**Posisi**", "\"Level N\" = level yang sedang dikerjakan, dengan banyak level yang sudah lulus di bawahnya. \"Selesai 🏆\" = Level 10 lulus. \"–\" = belum dimulai.", "Misi Bahasa Inggris yang masih di Dengar & Baca tampil \"🎧 x/5\" beserta skor baca terbaik."],
-    ["**⭐**", "Jumlah bintang di misi itu (paling banyak 30).", "Bintang sedikit pada misi yang sudah jauh = banyak lulus dengan salah atau pakai petunjuk."],
-    ["**Hasil**", "Persen benar dan banyak salah di misi itu.", "< 60% = konsep belum kuat; buka Materi & Level Soal untuk melihat contohnya."],
-    ["**Waktu**", "Lama mengerjakan soal di misi itu.", "Waktu lama tetapi posisi tidak naik = anak kesulitan."],
-  ], [1.1, 3, 2.3]),
+  H2("Baris paling bawah: penyimpanan online"),
+  P("Baris kecil di paling bawah dasbor menunjukkan Kode Anak, kapan data terakhir diperbarui, dan apakah ada perubahan yang belum terkirim. Bila waktunya lama tidak berubah, minta anak membuka aplikasi saat ada internet."),
 
   H1("Materi & Level Soal"),
   P("Tab **📚 Materi & Level Soal** di halaman Orang Tua menampilkan susunan pulau → pos → misi → 10 level, beserta aturan level yang sedang berlaku. Buka sebuah misi untuk melihat setiap level: tingkatnya, bentuk soalnya, dan status anak (bintang, \"sedang\", atau \"belum\")."),
@@ -346,17 +362,17 @@ const ISI = [
   TB(["Situasi", "Terlihat di", "Tindakan yang disarankan"], [
     ["Anak tertinggal dari jadwal", "Dasbor → label ⏳ Tertinggal; Catatan 14 hari banyak ✖", "Bila banyak \"tidak dibuka\": sepakati jam belajar tetap. Bila banyak 🟡: tambah menit atau hari belajar."],
     ["Waktu tidak cukup sampai TKA", "Rencana → Ringkasan ⚠️ \"Waktunya belum cukup\"", "Tambah menit atau hari belajar, atau kurangi jumlah soal per level."],
-    ["Akurasi rendah di satu misi", "Dasbor → 🔍 Di mana anak kesulitan; Kemajuan per misi kolom Hasil", "Buka baris misinya untuk melihat soal yang salah dan jawaban anak; lihat Contoh di Materi & Level Soal; ajak anak membaca 📖 Pelajari dulu; ulangi level berbintang sedikit."],
+    ["Akurasi rendah di satu misi", "Dasbor → Kemajuan per pelajaran (persen benar per misi); 🔍 Di mana anak kesulitan", "Buka baris misinya untuk melihat soal yang salah dan jawaban anak; lihat Contoh di Materi & Level Soal; ajak anak membaca 📖 Pelajari dulu; ulangi level berbintang sedikit."],
     ["Anak tertahan di satu level", "🔍 Di mana anak kesulitan: label masih tersangkut; Aktivitas terakhir: level sama berulang \"belum lulus\"", "Dampingi satu putaran; longgarkan toleransi atau pilih \"Lanjut sampai akhir\" sementara."],
-    ["Lulus, tetapi bintang sedikit", "Kemajuan per misi kolom ⭐", "Anak sering memakai petunjuk atau kurang teliti; ajak mengulang level untuk 3 bintang."],
+    ["Lulus, tetapi bintang sedikit", "Materi & Level Soal (bintang tiap level) atau layar pulau di HP anak", "Anak sering memakai petunjuk atau kurang teliti; ajak mengulang level untuk 3 bintang."],
     ["Nilai Pos Tes di bawah 70", "Dasbor → Pos Tes; 🔍 Di mana anak kesulitan → Pos/jurus", "Ulangi misi pada materi yang di bawah 60%, lalu kerjakan ulang tesnya."],
     ["Nilai simulasi naik-turun", "Dasbor → Simulasi TKA", "Bahas pembahasannya bersama, lalu ulangi paket yang sama untuk melihat pemahaman."],
-    ["Baca & Koreksi tidak pernah lulus", "Kemajuan per misi: \"🎧 0/5 · baca 60%\"", "Coba di tempat tenang; turunkan akurasi minimal atau matikan Wajib Baca & Koreksi."],
-    ["Kemajuan di HP orang tua tidak berubah", "Dasbor → baris ☁️ Tersimpan online", "Pastikan HP anak tersambung internet; tekan 🔄 Perbarui sekarang; cocokkan Kode Anak di kedua HP."],
+    ["Baca & Koreksi tidak pernah lulus", "Kemajuan per pelajaran → Bahasa Inggris: \"🎧 Dengar & Baca 0/5\"; Aktivitas terakhir: 🎤 Baca & Koreksi", "Coba di tempat tenang; turunkan akurasi minimal atau matikan Wajib Baca & Koreksi."],
+    ["Kemajuan di HP orang tua tidak berubah", "Dasbor → baris ☁️ paling bawah", "Pastikan HP anak tersambung internet; tekan 🔄 Perbarui sekarang; cocokkan Kode Anak di kedua HP."],
   ], [1.8, 2.2, 2.4]),
   H2("Tanya jawab singkat"),
   TB(["Pertanyaan", "Jawaban"], [
-    ["Mengapa \"level minggu ini\" banyak, tetapi posisi misi naik sedikit?", "Angka itu menghitung semua level yang dimainkan sampai akhir, termasuk yang belum lulus. Lihat Aktivitas terakhir untuk hasil tiap level."],
+    ["Anak sudah lama belajar, tetapi level di Posisi saat ini tidak naik?", "Level hanya naik bila level itu lulus. Lihat Perlu perhatian dan Aktivitas terakhir: level yang berulang \"belum lulus\" berarti anak tertahan dan perlu didampingi."],
     ["Mengapa persen benar di Dasbor berbeda dengan \"benar langsung\" di layar hasil?", "Dasbor menghitung semua jawaban, termasuk nomor yang diulang sampai benar. Layar hasil hanya menghitung yang benar pada percobaan pertama."],
     ["Waktu belajar terlihat kecil padahal anak lama memegang HP?", "Yang dihitung hanya waktu mengerjakan soal, paling lama 5 menit per soal. Waktu membaca materi, memilih misi, atau HP yang ditinggal tidak dihitung."],
     ["Mengapa Bahasa Inggris tidak menaikkan % siap TKA?", "Bahasa Inggris bukan mapel TKA SD; ia materi tambahan dengan program dan targetnya sendiri."],
