@@ -67,7 +67,12 @@ function gabungKemajuan(a, b) {
     for (const k of new Set([...Object.keys(fa), ...Object.keys(fb)])) { const ka = fa[k] || 0, kb = fb[k] || 0;
       pasangKolom(g, k, kb > ka ? pb[k] : pa[k]); g.waktuAtur[k] = Math.max(ka, kb); }
   } else g.waktuAtur = { ...((a.profil ? a : b).waktuAtur || {}) };
-  g.rencanaHari = gabungHari(a.rencanaHari, b.rencanaHari);
+  // Daftar hari ini dari perangkat yang kemajuannya tertinggal (basi) tidak boleh mengalahkan daftar yang benar (21 Des 2026)
+  const rhA = a.rencanaHari, rhB = b.rencanaHari, logAB = [...(a.log || []), ...(b.log || [])], logIngAB = [...(a.logIng || []), ...(b.logIng || [])];
+  const basiA = tugasBasi(rhA, logAB, logIngAB), basiB = tugasBasi(rhB, logAB, logIngAB);
+  const sah = rhA && rhB && rhA.tgl === rhB.tgl && basiA !== basiB ? (basiA ? "b" : "a") : "";
+  if (sah) { const y = sah === "a" ? rhA : rhB, baca = [rhA, rhB].some(v => v.remediBaca === y.tgl); g.rencanaHari = { ...y, ...(baca ? { remediBaca: y.tgl } : {}) }; }
+  else g.rencanaHari = gabungHari(rhA, rhB);
   g.remediBeres = [a.remediBeres, b.remediBeres].filter(Boolean).sort().pop() || "";   // tanggal terakhir Sesi tambahan beres
   // Titik awal "sesuai jadwal": yang cocok dengan tanggal TKA / target Bahasa Inggris sekarang, dan yang paling awal
   const awal = (x, y, cocok) => [x, y].filter(v => v && cocok(v)).sort((p, q) => (p.tgl < q.tgl ? -1 : p.tgl > q.tgl ? 1 : 0))[0] || x || y;
@@ -96,7 +101,7 @@ function gabungKemajuan(a, b) {
   g.waktu = { ...(g.waktu || {}), rencana: Math.max(ra, rb) };
   const ca = a.rencanaCatatan || {}, cb = b.rencanaCatatan || {};
   g.rencanaCatatan = Object.fromEntries([...new Set([...Object.keys(ca), ...Object.keys(cb)])].sort().slice(-60).map(k => {
-    const x = ca[k], y = cb[k]; return [k, !x ? y : !y ? x : (y.s > x.s || (y.s === x.s && y.t > x.t) ? y : x)]; }));
+    const x = ca[k], y = cb[k]; if (sah && k === rhA.tgl && x && y) return [k, sah === "a" ? x : y]; return [k, !x ? y : !y ? x : (y.s > x.s || (y.s === x.s && y.t > x.t) ? y : x)]; }));
   g.hariTes = {};   // pilihan hari tes per pekan (Sabtu/Minggu): yang dipilih paling akhir
   for (const src of [a.hariTes || {}, b.hariTes || {}]) for (const k in src) if (!g.hariTes[k] || (src[k].t || 0) > (g.hariTes[k].t || 0)) g.hariTes[k] = src[k];
   g.salah = gabungSalah(a.salah, b.salah);   // soal yang terakhir dijawab salah (kesulitan.js)
