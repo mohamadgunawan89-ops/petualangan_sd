@@ -110,6 +110,7 @@ function gabungKemajuan(a, b) {
   g.hariTes = {};   // pilihan hari tes per pekan (Sabtu/Minggu): yang dipilih paling akhir
   for (const src of [a.hariTes || {}, b.hariTes || {}]) for (const k in src) if (!g.hariTes[k] || (src[k].t || 0) > (g.hariTes[k].t || 0)) g.hariTes[k] = src[k];
   g.salah = gabungSalah(a.salah, b.salah);   // soal yang terakhir dijawab salah (kesulitan.js)
+  g.tesBatal = { ...(b.tesBatal || {}), ...(a.tesBatal || {}) }; bersihkanBatal(g);   // hasil tes yang dibatalkan orang tua tidak kembali dari perangkat lain
   g.koin = Math.max(a.koin || 0, b.koin || 0);
   const api = [a.api, b.api].filter(x => x && x.tgl).sort((p, q) => (p.tgl === q.tgl ? q.n - p.n : p.tgl < q.tgl ? 1 : -1))[0];
   g.api = api ? { ...api } : { n: 0, tgl: "" };

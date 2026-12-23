@@ -121,6 +121,13 @@ lama tetap ada di berkas soal tetapi tidak dipakai. Bahasa Inggris tidak berubah
   memuat hasil semua tes, kartu 💪 Pos Tes Penguatan di Pos Tes. "Di mana anak kesulitan" diberi kotak **Cara membaca**
   (arti akurasi, warna batang merah < 60% / kuning 60–74% / hijau ≥ 75%, label) dan **Artinya/Saran** per baris.
 
+## Membatalkan hasil tes salah kirim (24 Des 2026)
+
+- Dasbor Ortu → Pos Tes & Simulasi TKA → **🗂️ Hasil tes terbaru** (10 terakhir) → **Batalkan**. `S.tesBatal["<idTes>|<t>"]`
+  (ikut sinkron, digabung); `bersihkanBatal` membuang hasil itu dari `S.posTes` dan soal salahnya dari `S.salah`, juga saat
+  `gabungKemajuan`, sehingga tidak kembali dari perangkat lain. `riwayatTes` ikut menyaring. Koin & piala tidak diubah.
+- Mengumpulkan tes dengan lebih dari separuh soal kosong: harus mengetik **KUMPUL** ("Periksa lagi" jadi tombol pertama).
+
 ## Panduan (15 Okt 2026)
 
 - Tombol **📘 Panduan** di kepala halaman (semua layar berkepala, tanpa PIN) dan kartu di layar sambutan membuka

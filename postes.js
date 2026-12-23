@@ -55,7 +55,19 @@ const tesUntukPos = p => POS_TES.find(t => !t.tka && t.pulau === p.pulau && t.no
 const judulTes = t => (t.khusus ? "Pos Tes Penguatan" : t.tka ? `Simulasi TKA ${t.paket}` : `Pos Tes ${t.no}`);
 const namaPosTes = pid => { const p = POS.find(x => x.id === pid); return p.pulau !== "bin" ? `Pos ${p.no} · ${p.judul}` : p.judul; };
 const cakupanTes = t => (t.khusus ? `${KHUSUS_SOAL} soal · materi yang masih sulit` : t.tka ? `Paket ${t.paket} · kisi-kisi TKA` : t.pos.length === 1 ? namaPosTes(t.pos[0]) : t.pulau !== "bin" ? `Pos 1–${t.no}` : t.pos.map(id => POS.find(p => p.id === id).judul.replace("Jurus ", "")).join(", "));
-const riwayatTes = id => (S.posTes && S.posTes[id]) || [];
+/* Membatalkan hasil tes yang tidak sengaja terkirim (24 Des 2026): S.tesBatal["<idTes>|<t mulai>"] = waktu batal (ikut sinkron,
+   digabung). Hasilnya dibuang dari S.posTes, dan soal salahnya dari S.salah (catatan tes: t = mulai + nomor soal),
+   di semua perangkat, sehingga nilai terbaik, jadwal tes, Sesi tambahan, dan Dasbor tidak lagi memakainya. Koin & piala tetap. */
+const tesDibatal = (id, t) => !!(S.tesBatal && S.tesBatal[id + "|" + t]);
+function bersihkanBatal(x) {
+  const b = x.tesBatal || {}, mulai = Object.keys(b).map(k => +k.slice(k.lastIndexOf("|") + 1)).filter(Boolean);
+  if (!mulai.length) return x;
+  for (const tid in x.posTes || {}) x.posTes[tid] = x.posTes[tid].filter(r => !b[tid + "|" + r.t]);
+  x.salah = (x.salah || []).filter(e => !(e.sb === "tes" && mulai.some(m => e.t >= m && e.t < m + TES_SOAL)));
+  return x;
+}
+function batalkanTes(tid, t) { S.tesBatal = { ...(S.tesBatal || {}), [tid + "|" + t]: Date.now() }; bersihkanBatal(S); simpanData(); kirimSekarang(); }
+const riwayatTes = id => ((S.posTes && S.posTes[id]) || []).filter(r => !tesDibatal(id, r.t));
 const terbaikTes = id => riwayatTes(id).reduce((a, x) => Math.max(a, x.nilai), -1);
 const tesTerbuka = t => (t.khusus ? t.tgl <= hariIni() : t.tka || t.pos.every(posSelesai));
 const paketTKA = pulau => POS_TES.filter(t => t.tka && t.pulau === pulau);
@@ -235,6 +247,15 @@ document.addEventListener("keydown", e => {
 function konfirmasiKumpul() {
   bunyi.klik();
   const kosong = T.soal.filter((s, k) => !terisi(s, T.jawab[k])).length, ragu = T.ragu.filter(Boolean).length;
+  /* Lebih dari separuh soal kosong: kemungkinan salah pencet → harus mengetik KUMPUL, dan "Periksa lagi" jadi tombol pertama (24 Des 2026) */
+  if (kosong > T.soal.length / 2) {
+    let teks = "";
+    const l = dialog(`<div style="font-size:48px">⚠️</div><h2>Masih banyak yang kosong!</h2><p class="ket"><b>${kosong} dari ${T.soal.length} soal belum dijawab</b>. Sisa waktu <b>${jamTes(sisaDetikTes(T))}</b>. Kalau tadi tidak sengaja menekan tombol, pilih <b>Periksa lagi</b>.</p>
+      <p class="ket">Benar-benar ingin mengumpulkan sekarang? Ketik <b>KUMPUL</b> di bawah ini:</p><input class="isian-teks" id="ketik-kumpul" autocomplete="off" autocapitalize="characters" aria-label="Ketik KUMPUL">`,
+      [["Periksa lagi", "tbl-hijau", null], ["Kumpulkan", "tbl-putih", () => { if (teks.toUpperCase() === "KUMPUL") return kumpulkanTes(false); bunyi.salah(); tampilPesan("Belum dikumpulkan. Ketik KUMPUL bila ingin mengumpulkan."); }]]);
+    l.querySelector("#ketik-kumpul").addEventListener("input", e => (teks = e.target.value.trim()));
+    return;
+  }
   dialog(`<div style="font-size:48px">📤</div><h2>Kumpulkan jawaban?</h2><p class="ket">${kosong ? `Masih ada <b>${kosong} soal belum dijawab</b>. ` : "Semua soal sudah dijawab. "}${ragu ? `Ada <b>${ragu} soal ragu-ragu</b>. ` : ""}Sisa waktu <b>${jamTes(sisaDetikTes(T))}</b>.</p><p class="ket">Setelah dikumpulkan, jawaban tidak bisa diubah.</p>`,
     [["Ya, kumpulkan", "tbl-hijau", () => kumpulkanTes(false)], ["Periksa lagi", "tbl-putih", null]]);
 }
@@ -396,12 +417,29 @@ function htmlPosTesOrtu() {
   const baris = PULAU.map(p => `<tr class="kelompok"><td colspan="4">${p.ikon} ${p.judul}</td></tr>` + POS_TES.filter(t => !t.tka && t.pulau === p.id).map(t => { const rw = riwayatTes(t.id), akhir = rw[rw.length - 1], tb = terbaikTes(t.id);
     return `<tr><td>📝 ${judulTes(t)}<small class="ket" style="display:block">${cakupanTes(t)}</small></td><td class="angka">${rw.length || "–"}</td><td class="angka">${tb >= 0 ? tb + (S.piala["tes-" + t.id] ? " 🏆" : "") : "–"}</td>
       <td class="angka posisi">${akhir ? `${akhir.nilai}<small>${tglIndo(hariIni(new Date(akhir.t)))} · ${lamaTeks(akhir.dt)}</small>` : tesTerbuka(t) ? "<small>siap</small>" : "<small>🔒</small>"}</td></tr>`; }).join("")).join("");
-  return `${htmlKhususOrtu()}<div class="kartu"><h3>Pos Tes</h3><p class="ket" style="margin:4px 0 8px">Tes ${TES_SOAL} soal · ${TES_MENIT} menit setara TKA SD setelah tiap pos/jurus selesai; menguji semua pos sebelumnya. Nilai 0–100, tuntas ${TES_TUNTAS}.</p>
+  return `${htmlRiwayatTesOrtu()}${htmlKhususOrtu()}<div class="kartu"><h3>Pos Tes</h3><p class="ket" style="margin:4px 0 8px">Tes ${TES_SOAL} soal · ${TES_MENIT} menit setara TKA SD setelah tiap pos/jurus selesai; menguji semua pos sebelumnya. Nilai 0–100, tuntas ${TES_TUNTAS}.</p>
     <div style="overflow-x:auto"><table class="tabel-laporan"><thead><tr><th>Tes</th><th>Kali</th><th>Terbaik</th><th>Terakhir</th></tr></thead><tbody>${baris}</tbody></table></div></div>
     <div class="kartu"><h3>🎯 Simulasi TKA</h3><p class="ket" style="margin:4px 0 8px">Nilai terbaik tiap paket (1–10), ${TES_SOAL} soal · ${TES_MENIT} menit sesuai kisi-kisi TKA SD/MI. Hijau = tuntas (${TES_TUNTAS}+).</p>
       <div style="overflow-x:auto"><table class="tabel-laporan tabel-tka"><thead><tr><th>Mapel</th>${Array.from({ length: PAKET_TKA }, (_, i) => `<th>${i + 1}</th>`).join("")}</tr></thead><tbody>${tka}</tbody></table></div></div>`;
 }
 /* Pos Tes Penguatan di Dasbor Ortu: yang terjadwal dan hasilnya (nilai + benar per misi) */
+/* 10 hasil tes terbaru dengan tombol Batalkan (orang tua; halaman Orang Tua sudah ber-PIN di HP anak) */
+function htmlRiwayatTesOrtu() {
+  const semua = Object.keys(S.posTes || {}).flatMap(tid => riwayatTes(tid).map(r => ({ tid, r }))).filter(x => cariTes(x.tid)).sort((p, q) => q.r.t - p.r.t).slice(0, 10);
+  if (!semua.length) return "";
+  const jam = t => { const d = new Date(t); return `${tglRingkas(hariIni(d))}, ${String(d.getHours()).padStart(2, "0")}.${String(d.getMinutes()).padStart(2, "0")}`; };
+  return `<div class="kartu"><h3>🗂️ Hasil tes terbaru</h3><p class="ket" style="margin:4px 0 8px">Ada hasil yang <b>tidak sengaja terkirim</b> (mis. salah pencet)? Ketuk <b>Batalkan</b>: hasil itu dihapus dari nilai, jadwal tes, Sesi tambahan, dan daftar soal salah di semua perangkat, lalu anak bisa mengerjakan tes itu lagi. Koin yang sudah didapat tidak berubah.</p>
+    <div style="overflow-x:auto"><table class="tabel-laporan"><thead><tr><th>Waktu</th><th>Tes</th><th>Nilai</th><th></th></tr></thead><tbody>${semua.map(({ tid, r }) => { const t = cariTes(tid);
+      return `<tr><td>${jam(r.t)}</td><td>${judulTes(t)} · ${cariPulau(t.pulau).judul}<small class="ket" style="display:block">${r.b}/${r.n} benar · ${lamaTeks(r.dt, "0 dtk")}</small></td><td class="angka">${r.nilai}</td>
+        <td><button type="button" class="tbl tbl-putih tbl-kecil" data-batal-tes="${tid}|${r.t}">Batalkan</button></td></tr>`; }).join("")}</tbody></table></div></div>`;
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-batal-tes]"); if (!b) return;
+  const k = b.dataset.batalTes, tid = k.slice(0, k.lastIndexOf("|")), t = +k.slice(k.lastIndexOf("|") + 1), x = riwayatTes(tid).find(r => r.t === t), s = cariTes(tid); if (!x || !s) return;
+  bunyi.klik();
+  dialog(`<div style="font-size:48px">🗑️</div><h2>Batalkan hasil tes ini?</h2><p class="ket"><b>${judulTes(s)} · ${cariPulau(s.pulau).judul}</b><br>${tglIndo(hariIni(new Date(t)))} · nilai <b>${x.nilai}</b> · ${x.b}/${x.n} benar · ${lamaTeks(x.dt, "0 dtk")}</p>
+    <p class="ket">Hasil ini dihapus dari riwayat, nilai terbaik, jadwal tes ulang, Sesi tambahan, dan daftar soal salah, di semua perangkat. Anak bisa mengerjakan tes itu lagi. Tidak bisa dikembalikan.</p>`,
+    [["Ya, batalkan hasil ini", "tbl-merah", () => { batalkanTes(tid, t); tampilPesan("🗑️ Hasil tes dibatalkan"); if (layarKini === "ortu" && tabOrtu === "dasbor") isiOrtu(); }], ["Tidak", "tbl-putih", null]]);
+});
 function htmlKhususOrtu() {
   const tgl = new Set([...Object.keys(S.tesKhusus || {}).filter(tesKhususPada), ...Object.keys(S.posTes || {}).filter(k => k.startsWith(AWALAN_KHUSUS)).map(k => k.slice(AWALAN_KHUSUS.length))]);
   const baris = [...tgl].sort().reverse().slice(0, 10).map(tg => { const t = cariTes(AWALAN_KHUSUS + tg); if (!t) return "";

@@ -143,7 +143,7 @@ const ISI = [
     ["**Terbuka**", "Setelah semua misi di pos-pos yang diuji selesai sampai Level 10.", "Selalu terbuka."],
     ["**Penilaian**", "Nilai 0–100 = benar ÷ 30 × 100. **Tuntas = 70 ke atas** (piala perak).", "Sama. Sepuluh paket satu mapel tuntas = piala emas **Juara Simulasi TKA**."],
   ], [1.2, 2.6, 2.6]),
-  UL("Jawaban baru diperiksa setelah **📤 Kumpulkan jawaban**. Bila waktu habis, jawaban dikumpulkan otomatis. Tes yang terputus bisa dilanjutkan, tetapi waktunya tetap berjalan seperti ujian.",
+  UL("Jawaban baru diperiksa setelah **📤 Kumpulkan jawaban**. Bila lebih dari separuh soal masih kosong, anak harus mengetik **KUMPUL** dulu (mencegah salah pencet). Bila waktu habis, jawaban dikumpulkan otomatis. Tes yang terputus bisa dilanjutkan, tetapi waktunya tetap berjalan seperti ujian.",
     "Predikat nilai: **≥ 85 Istimewa**, **70–84 Baik**, **55–69 Cukup**, **< 55 Perlu belajar lagi**.",
     "Layar hasil menampilkan benar, salah, kosong, lama mengerjakan, dan **tabel per materi**. Materi dengan benar di bawah 60% disarankan untuk diulang.",
     "Tekan **🔍 Lihat pembahasan** untuk melihat setiap nomor beserta jawaban, kunci, dan pembahasannya."),
@@ -303,6 +303,8 @@ const ISI = [
   ], [1.8, 4.6]),
   KOTAK("saran", "Contoh membaca kartu ini", "📘 Target **24 level**, Nyata **18 level**, label **⏳ Tertinggal 6 level**. Di Catatan 14 hari, empat hari terakhir bertuliskan **✖ tidak dibuka**.",
     "Artinya: anak sanggup mengerjakan targetnya ketika belajar, tetapi beberapa hari tidak membuka aplikasi. Yang perlu diperbaiki **kebiasaan**, bukan kemampuan: sepakati jam belajar tetap. Bila banyak hari bertuliskan **🟡 50%**, targetnya mungkin terlalu berat; tambah menit atau hari belajar di Pengaturan."),
+  H2("Hasil tes terbaru & membatalkan hasil salah kirim"),
+  P("Kartu **🗂️ Hasil tes terbaru** (di bagian Pos Tes & Simulasi TKA) menampilkan 10 hasil tes terakhir. Bila ada hasil yang **tidak sengaja terkirim** (mis. anak salah pencet), ketuk **Batalkan** lalu **Ya, batalkan hasil ini**. Hasil itu dihapus dari riwayat, nilai terbaik, jadwal tes ulang, Sesi tambahan, dan daftar soal salah, di semua perangkat, dan anak bisa mengerjakan tes itu lagi. Koin yang sudah didapat tidak berubah, dan pembatalan tidak bisa dikembalikan."),
   H2("Pos Tes"),
   TB(["Kolom", "Arti"], [
     ["**Tes**", "Nama Pos Tes dan cakupannya, dikelompokkan per pulau."],
