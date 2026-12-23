@@ -59,7 +59,7 @@ let alatTabungan = null;   // "libur" | "cepat" | "ekstra" | null (bawaan: belum
    materi selesai lebih cepat. Bila materi pelajaran itu sudah habis: "ulangi materi yang lemah". Tidak di hari tes,
    rehat, dan hari TKA. Ikut sinkron, digabung per tanggal (t terbaru menang). Mengubahnya perlu PIN orang tua. */
 const MAPEL_EKSTRA = ["mtk", "bin", "big"], EKSTRA_MAKS = 3;
-let mapelEkstra = "mtk";
+let mapelEkstra = "mtk", aksiEkstra = "tambah";   // aksiEkstra: "tambah" (+1, paling banyak 3) | "kurang" (−1)
 const ekstraHari = tgl => { const x = (S.ekstraPilihan || {})[tgl]; if (!x) return null;
   const e = Object.fromEntries(MAPEL_EKSTRA.map(pl => [pl, Math.max(0, Math.min(EKSTRA_MAKS, +x[pl] || 0))])); return MAPEL_EKSTRA.some(pl => e[pl]) ? e : null; };
 const jumlahEkstra = e => (e ? MAPEL_EKSTRA.reduce((s, pl) => s + e[pl], 0) : 0);
@@ -619,10 +619,12 @@ function kartuTabungan(r, sj) {
       ${adaTKA ? `<button type="button" role="radio" aria-checked="${mode === "libur"}" data-mode="libur"><b>🌴 Ringankan &amp; boleh libur</b><span>Ketuk tanggal untuk menjadikannya hari libur. Ketuk lagi untuk membatalkan.</span></button>
       <button type="button" role="radio" aria-checked="${mode === "cepat"}" data-mode="cepat"><b>🚀 Percepat selesai</b><span>Ketuk tanggal: hari libur kembali normal, hari normal jadi hari cepat (+1 level TKA dan +1 level Bahasa Inggris).</span></button>` : ""}
       <button type="button" role="radio" aria-checked="${mode === "ekstra"}" data-mode="ekstra"><b>➕ Tugas ekstra</b><span>Khusus orang tua (PIN): tambah level Matematika, B. Indonesia, atau B. Inggris pada tanggal mana pun, juga hari libur. Tugas harian tetap.</span></button></div>
-    ${mode === "ekstra" ? `<div class="rc-mapel-ekstra" role="radiogroup" aria-label="Pelajaran tugas ekstra">${MAPEL_EKSTRA.map(pl => `<button type="button" role="radio" aria-checked="${mapelEkstra === pl}" data-ekstra-mapel="${pl}">${cariPulau(pl).ikon} Ekstra ${judulMapel(pl)}</button>`).join("")}</div>` : ""}
+    ${mode === "ekstra" ? `<div class="rc-mapel-ekstra" role="radiogroup" aria-label="Pelajaran tugas ekstra">${MAPEL_EKSTRA.map(pl => `<button type="button" role="radio" aria-checked="${mapelEkstra === pl}" data-ekstra-mapel="${pl}">${cariPulau(pl).ikon} Ekstra ${judulMapel(pl)}</button>`).join("")}</div>
+      <div class="rc-mapel-ekstra rc-aksi-ekstra" role="radiogroup" aria-label="Tambah atau kurangi"><button type="button" role="radio" aria-checked="${aksiEkstra === "tambah"}" data-ekstra-aksi="tambah">➕ Tambah</button><button type="button" role="radio" aria-checked="${aksiEkstra === "kurang"}" data-ekstra-aksi="kurang">➖ Kurangi</button></div>` : ""}
     <h3 class="rc-sub">📅 Pilih tanggal (14 hari ke depan)</h3>
     <p class="ket" style="margin:0 0 8px">${mode === "libur" ? "🌴 Ketuk tanggal yang ingin kamu liburkan." : mode === "cepat" ? "🚀 Ketuk tanggal yang ingin kamu percepat, atau hari libur yang ingin kamu batalkan."
-      : mode === "ekstra" ? `➕ Ketuk tanggal untuk menambah 1 ${mapelEkstra === "big" ? "tugas" : "level"} ${judulMapel(mapelEkstra)}. Ketuk lagi untuk menambah (paling banyak ${EKSTRA_MAKS}); ketukan berikutnya membatalkan. Hari tes, rehat, dan hari TKA tidak bisa dipilih.`
+      : mode === "ekstra" ? (aksiEkstra === "kurang" ? `➖ Ketuk tanggal untuk <b>mengurangi</b> 1 ${mapelEkstra === "big" ? "tugas" : "level"} ${judulMapel(mapelEkstra)}. Angka ➕ di tanggal = banyaknya ekstra ${judulMapel(mapelEkstra)} saat ini; sampai 0 berarti batal.`
+        : `➕ Ketuk tanggal untuk menambah 1 ${mapelEkstra === "big" ? "tugas" : "level"} ${judulMapel(mapelEkstra)} (paling banyak ${EKSTRA_MAKS}). Salah pilih? Ketuk <b>➖ Kurangi</b>, lalu ketuk tanggalnya. Hari tes, rehat, dan hari TKA tidak bisa dipilih.`)
       : adaTKA ? "Semua hari normal sesuai rencana. Pilih 🌴 atau 🚀 di atas, lalu ketuk tanggalnya." : "Pilih ➕ Tugas ekstra di atas, lalu ketuk tanggalnya."}</p>
     <div class="rc-libur-pilih">${calon.map(h => `<button type="button" data-libur="${h.tgl}" class="${h.piknik ? "libur" : h.cepat ? "cepat" : ""} ${h.ekstra ? "ekstra" : ""}" aria-pressed="${!!(h.piknik || h.cepat || (mode === "ekstra" && h.ekstra && h.ekstra[mapelEkstra]))}"><span>${HARI_SINGKAT[h.w]}</span><b>${+h.tgl.slice(8)}</b><i>${isiTgl(h)}</i></button>`).join("") || '<span class="ket">Tidak ada hari belajar dalam 14 hari ke depan.</span>'}</div>
     ${ekstraNanti.length ? `<p class="ket" style="margin:8px 0 0">➕ Tugas ekstra dari orang tua: <b>${ekstraNanti.map(k => `${HARI_SINGKAT[hariKe(k)]} ${tglRingkas(k)} (${teksEkstra(ekstraHari(k))})`).join(", ")}</b>.</p>` : ""}
@@ -633,6 +635,7 @@ function pasangTabungan() {
   k.addEventListener("click", e => {
     const m = e.target.closest("[data-mode]"), l = e.target.closest("[data-libur]"), em = e.target.closest("[data-ekstra-mapel]");
     if (em) { bunyi.klik(); mapelEkstra = em.dataset.ekstraMapel; lRencana(); return; }
+    const ea = e.target.closest("[data-ekstra-aksi]"); if (ea) { bunyi.klik(); aksiEkstra = ea.dataset.ekstraAksi; tampilPesan(aksiEkstra === "kurang" ? "➖ Ketuk tanggal untuk mengurangi tugas ekstra" : "➕ Ketuk tanggal untuk menambah tugas ekstra"); lRencana(); return; }
     if (m && m.dataset.mode === "ekstra" && alatTabungan !== "ekstra") { bunyi.klik(); mintaIzinOrtu(() => { alatTabungan = "ekstra"; tampilPesan("➕ Pilih pelajaran, lalu ketuk tanggalnya"); lRencana(); }); return; }
     if (l && alatTabungan === "ekstra") { bunyi.klik(); const tg = l.dataset.libur; mintaIzinOrtu(() => ubahEkstra(tg)); return; }
     if (m) { bunyi.klik(); alatTabungan = alatTabungan === m.dataset.mode ? null : m.dataset.mode;
@@ -654,11 +657,14 @@ const r0Tka = () => !!S.tka && S.tka > hariIni();
 function ubahEkstra(tg) {
   const h = buatRencana().hari.find(x => x.tgl === tg), nama = `${HARI_SINGKAT[hariKe(tg)]} ${tglRingkas(tg)}`;
   if (!bolehEkstra(h)) { tampilPesan("Hari tes, rehat, dan hari TKA tidak bisa diberi tugas ekstra"); return; }
-  const lama = ekstraHari(tg) || { mtk: 0, bin: 0, big: 0 }, n = (lama[mapelEkstra] + 1) % (EKSTRA_MAKS + 1), baru = { ...lama, [mapelEkstra]: n, t: Date.now() };
+  const lama = ekstraHari(tg) || { mtk: 0, bin: 0, big: 0 }, kini = lama[mapelEkstra], satuan = mapelEkstra === "big" ? "tugas" : "level";
+  const nm = ({ mtk: "Matematika", bin: "Bahasa Indonesia", big: "Bahasa Inggris" })[mapelEkstra];
+  if (aksiEkstra === "kurang" && !kini) { tampilPesan(`${nama}: tidak ada tugas ekstra ${nm} untuk dikurangi`); return; }
+  if (aksiEkstra === "tambah" && kini >= EKSTRA_MAKS) { tampilPesan(`${nama}: ekstra ${nm} sudah ${EKSTRA_MAKS} ${satuan} (paling banyak). Pakai ➖ Kurangi untuk mengurangi.`, 3500); return; }
+  const n = kini + (aksiEkstra === "kurang" ? -1 : 1), baru = { ...lama, [mapelEkstra]: n, t: Date.now() };
   const batas = tambahHari(hariIni(), -60);
   S.ekstraPilihan = Object.fromEntries(Object.entries({ ...(S.ekstraPilihan || {}), [tg]: baru }).filter(([k]) => k >= batas)); simpanData();
-  const nm = ({ mtk: "Matematika", bin: "Bahasa Indonesia", big: "Bahasa Inggris" })[mapelEkstra];
-  tampilPesan(n ? `➕ ${nama}: ekstra ${nm} ${n} ${mapelEkstra === "big" ? "tugas" : "level"}` : `${nama}: tugas ekstra ${nm} dibatalkan`); lRencana();
+  tampilPesan(n ? `${aksiEkstra === "kurang" ? "➖" : "➕"} ${nama}: ekstra ${nm} sekarang ${n} ${satuan}` : `${nama}: tugas ekstra ${nm} dibatalkan`); lRencana();
 }
 const tglRingkas = t => { const [y, m, d] = t.split("-").map(Number); return `${d} ${["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"][m - 1]}${y !== new Date().getFullYear() ? " " + y : ""}`; };
 function mingguIni(r) {

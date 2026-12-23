@@ -1015,3 +1015,4 @@ details[open] > summary > .ob-panah { transform: rotate(90deg); }
 .ks-legenda i.sedang { background: var(--emas); } .ks-legenda i.rendah { background: var(--merah); }
 .ks-arti { background: var(--emas-muda); border-radius: var(--r1); padding: 8px 10px; margin: 6px 0 4px; font-size: 13.5px; line-height: 1.5; }
 .ks-arti p { margin: 0 0 4px; } .ks-arti p:last-child { margin: 0; }
+.rc-aksi-ekstra button[data-ekstra-aksi="kurang"][aria-checked="true"] { border-color: var(--merah); background: var(--merah-muda); }

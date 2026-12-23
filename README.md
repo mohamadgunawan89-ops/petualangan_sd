@@ -106,7 +106,7 @@ lama tetap ada di berkas soal tetapi tidak dipakai. Bahasa Inggris tidak berubah
 ## Tugas ekstra & Pos Tes Penguatan dari orang tua (23 Des 2026)
 
 - **➕ Tugas ekstra** (mode ketiga di kartu Tabungan belajar, PIN orang tua di HP anak, berlaku 10 menit): pilih Ekstra
-  Matematika / B. Indonesia / B. Inggris, ketuk tanggal (0→1→2→3→0 level). Boleh di hari libur; tidak di hari tes, rehat,
+  Matematika / B. Indonesia / B. Inggris, ketuk tanggal; **➕ Tambah** (+1, paling banyak 3) atau **➖ Kurangi** (−1, sampai 0 = batal). Boleh di hari libur; tidak di hari tes, rehat,
   hari TKA. `S.ekstraPilihan[tgl] = { mtk, bin, big, t }`. Di `buatRencana` diambil dari antrean pelajaran itu **di atas**
   jatah harian (tugas harian tetap); antrean habis → tugas "ulangi materi yang lemah" (`ulang` + `pl`). Butir ekstra
   ditandai `ek: 1` oleh `tandaiEkstra` (n unit terakhir per pelajaran, juga sesudah `susunTugasHari`); level yang lulus
