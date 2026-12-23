@@ -51,7 +51,43 @@ const totalLevelTKA = () => MISI.filter(m => PULAU_TKA.includes(m.pulau)).length
    normal, hari normal jadi hari cepat (S.cepatPilihan: +1 level TKA & +1 level Bahasa Inggris). Keduanya tersinkron. */
 const liburPilihan = () => (S.liburPilihan || []).filter(t => t >= hariIni());
 const cepatPilihan = () => (S.cepatPilihan || []).filter(t => t >= hariIni());
-let alatTabungan = null;   // "libur" | "cepat" | null (bawaan: belum memilih, semua hari normal)
+let alatTabungan = null;   // "libur" | "cepat" | "ekstra" | null (bawaan: belum memilih, semua hari normal)
+
+/* Tugas ekstra dari orang tua (23 Des 2026): S.ekstraPilihan[tgl] = { mtk, bin, big, t } = banyaknya level tambahan
+   (Bahasa Inggris: level atau sub level Dengar & Baca) pada tanggal itu, 0–3 per pelajaran. Boleh di hari libur;
+   tugas harian tetap (ekstra di atas jatah waktu), diambil dari antrean materi berikutnya pelajaran itu, sehingga
+   materi selesai lebih cepat. Bila materi pelajaran itu sudah habis: "ulangi materi yang lemah". Tidak di hari tes,
+   rehat, dan hari TKA. Ikut sinkron, digabung per tanggal (t terbaru menang). Mengubahnya perlu PIN orang tua. */
+const MAPEL_EKSTRA = ["mtk", "bin", "big"], EKSTRA_MAKS = 3;
+let mapelEkstra = "mtk";
+const ekstraHari = tgl => { const x = (S.ekstraPilihan || {})[tgl]; if (!x) return null;
+  const e = Object.fromEntries(MAPEL_EKSTRA.map(pl => [pl, Math.max(0, Math.min(EKSTRA_MAKS, +x[pl] || 0))])); return MAPEL_EKSTRA.some(pl => e[pl]) ? e : null; };
+const jumlahEkstra = e => (e ? MAPEL_EKSTRA.reduce((s, pl) => s + e[pl], 0) : 0);
+const teksEkstra = e => MAPEL_EKSTRA.filter(pl => e && e[pl]).map(pl => `${SINGKAT_PULAU[pl]} +${e[pl]}`).join(", ");
+const bolehEkstra = h => !!h && !["sim", "rehat", "hariH"].includes(h.jenis);
+/* PIN orang tua untuk tugas ekstra & Pos Tes Penguatan di layar Rencana (HP orang tua tanpa PIN); berlaku 10 menit */
+let izinRencanaSampai = 0;
+function mintaIzinOrtu(lanjut) {
+  if (S.peran === "ortu" || Date.now() < izinRencanaSampai) return lanjut();
+  let pin = "";
+  const l = dialog(`<div style="font-size:48px">🔐</div><h2>Khusus orang tua</h2><p class="ket">Tugas ekstra dan Pos Tes Penguatan diatur orang tua. Masukkan PIN.</p><input class="isian-teks" id="pin-rencana" type="password" autocomplete="off" aria-label="PIN orang tua">`,
+    [["Buka", "tbl-utama", () => { if (pin === PIN_ORTU) { izinRencanaSampai = Date.now() + 10 * 60000; lanjut(); } else { bunyi.salah(); tampilPesan("PIN salah."); } }], ["Batal", "tbl-putih", null]]);
+  const i = l.querySelector("#pin-rencana");
+  i.addEventListener("input", e => (pin = e.target.value.trim())); i.addEventListener("keydown", e => { if (e.key === "Enter") l.querySelector("button[data-i='0']").click(); }); i.focus();
+}
+/* Menandai tugas ekstra: per pelajaran, n level/sub level TERAKHIR dalam daftar hari itu (materi paling jauh di antrean)
+   ditandai ek: 1 — butir yang lebih panjang dipecah. Dipakai juga sesudah daftar disusun ulang (susunTugasHari). */
+function tandaiEkstra(daftar, ekN) {
+  const out = daftar.map(t => { const c = { ...t }; if (c.jenis === "level" || c.jenis === "sub") delete c.ek; return c; });
+  for (const pl of MAPEL_EKSTRA) { let n = (ekN && ekN[pl]) || 0;
+    for (let i = out.length - 1; i >= 0 && n > 0; i--) { const t = out[i];
+      if ((t.jenis !== "level" && t.jenis !== "sub") || cariMisi(t.m).pulau !== pl) continue;
+      const u = t.sampai - t.dari + 1;
+      if (u <= n) { t.ek = 1; n -= u; } else { const atas = { ...t, dari: t.sampai - n + 1, ek: 1 }; t.sampai = atas.dari - 1; out.splice(i + 1, 0, atas); n = 0; } } }
+  return out;
+}
+/* Level yang baru lulus hari ini termasuk tugas ekstra? (dicatat di S.log, untuk Aktivitas di Dasbor Ortu) */
+const levelEkstraHariIni = (m, L) => !!S.rencanaHari && S.rencanaHari.tgl === hariIni() && (S.rencanaHari.tugas || []).some(t => t.ek && t.jenis === "level" && t.m === m && L >= t.dari && L <= t.sampai);
 
 /* ---------- Jadwal tes: Pos Tes & Simulasi TKA (11 Nov 2026) ----------
    - Satu tes (30 soal · 75 menit) per hari; hari tes tanpa latihan lain.
@@ -134,8 +170,11 @@ function buatRencana(dari = hariIni()) {
     hari.push({ tgl, w, jenis: piknik ? "libur" : jenis, piknik, tugas: [] }); }
   const cepatSet = new Set(cepatPilihan());
   const tes = aturTes(hari, dari, tka, ingT);
-  hari.forEach(h => { if (h.jenis === "calon") h.jenis = "belajar"; h.cepat = h.jenis === "belajar" && cepatSet.has(h.tgl); });
+  hari.forEach(h => { if (h.jenis === "calon") h.jenis = "belajar"; h.cepat = h.jenis === "belajar" && cepatSet.has(h.tgl);
+    const e = ekstraHari(h.tgl); if (e && bolehEkstra(h)) { h.ekstra = e; h.ekN = { mtk: 0, bin: 0, big: 0 }; } });
   aturRemedi(hari, dari, tka, ingT);
+  // Tugas ekstra: diambil dari antrean pelajaran itu; bila habis, satu tugas "ulangi materi yang lemah"
+  const ulangEkstra = (h, pl) => { if (!h.tugas.some(t => t.jenis === "ulang" && t.pl === pl)) h.tugas.push({ jenis: "ulang", pl, ek: 1 }); };
   const plus = h => (h.cepat ? 1 : 0);   // hari cepat: +1 level di atas jatah biasa
   const belajar = hari.filter(h => h.jenis === "belajar"), kapasitas = Math.max(1, Math.floor(a.menit / menitPerLevel()));
   const kapH = h => Math.max(0, kapasitas - (h.remedi ? 1 : 0)), sisaCap = new Map(belajar.map(h => [h, kapH(h)]));
@@ -144,16 +183,23 @@ function buatRencana(dari = hariIni()) {
   const adaTKA = !!tka && PULAU_TKA.some(pl => sisaLevel(pl).length);
   // Sebelum TKA (selama materi TKA masih ada) Bahasa Inggris paling banyak separuh waktu; sesudah TKA seluruh waktu
   const maksHari = tgl => (adaTKA && tgl < tka ? Math.max(1, Math.floor(kapasitas / 2)) : kapasitas);
+  const E = sisaInggris(); let ei = 0;
+  const ekstraIng = h => { if (!h.ekstra || !h.ekstra.big) return;
+    for (let k = 0; k < h.ekstra.big; k++) { if (ei < E.length) { tambahTugas(h, E[ei++]); h.ekN.big++; } else { ulangEkstra(h, "big"); break; } } };
   if (ingT) {
-    const E = sisaInggris(), EU = E.reduce((s, x) => s + x.biaya, 0);
+    const EU = E.reduce((s, x) => s + x.biaya, 0);
     const hariE = belajar.filter(h => h.tgl <= ingT && a.ingHari.includes(h.w)), rata = hariE.length ? Math.ceil(EU / hariE.length) : EU;
-    let ei = 0; const pakai = new Map();
+    const pakai = new Map(), diE = new Set(hariE);
     const ekstra = new Map();   // hari cepat: biaya 1 level Bahasa Inggris tambahan (tidak mengurangi jatah waktu TKA)
     const isi = (h, batasH) => { let p = pakai.get(h) || 0; while (ei < E.length && p < batasH) { tambahTugas(h, E[ei]); p += E[ei].biaya; ei++; } pakai.set(h, p); sisaCap.set(h, Math.max(0, kapH(h) - p + (ekstra.get(h) || 0))); };
     const isiCepat = h => { if (!h.cepat || ekstra.has(h) || ei >= E.length) return; const b = E[ei].biaya; isi(h, (pakai.get(h) || 0) + 1); ekstra.set(h, b); sisaCap.set(h, Math.max(0, kapH(h) - pakai.get(h) + b)); };
     // Laju merata sampai tanggal target: jatah kumulatif EU × (k+1)/N (bukan dibulatkan ke atas per hari)
-    hariE.forEach((h, k) => { const kum = Math.ceil(EU * (k + 1) / hariE.length), sudah = E.slice(0, ei).reduce((s, x) => s + x.biaya, 0);
-      isi(h, Math.min(maksHari(h.tgl), kapH(h), Math.max(0, kum - sudah))); isiCepat(h); });
+    // Urut tanggal: hari latihan + hari bertugas ekstra Bahasa Inggris sampai tanggal target (juga hari libur)
+    let k = 0;
+    hari.filter(h => diE.has(h) || (h.ekstra && h.ekstra.big && h.tgl <= ingT)).forEach(h => {
+      if (diE.has(h)) { const kum = Math.ceil(EU * (k + 1) / hariE.length), sudah = E.slice(0, ei).reduce((s, x) => s + x.biaya, 0); k++;
+        isi(h, Math.min(maksHari(h.tgl), kapH(h), Math.max(0, kum - sudah))); isiCepat(h); }
+      ekstraIng(h); });
     if (ei < E.length) hariE.forEach(h => isi(h, Math.min(maksHari(h.tgl), kapH(h)) + (ekstra.get(h) || 0)));   // sisa: pakai jatah penuh hari itu
     const akhirE = [...hariE].reverse().find(h => h.tugas.some(t => t.m && cariMisi(t.m).pulau === "big"));
     // Perkiraan selesai dengan pengaturan sekarang (dihitung terus ke depan, bisa bertahun-tahun)
@@ -164,19 +210,28 @@ function buatRencana(dari = hariIni()) {
     ing = { batas: ingT, unit: EU, kuota: Math.min(kapasitas, Math.ceil(kuota)), perlu: rata, hari: hariE.length, sisa: E.slice(ei).reduce((s, x) => s + x.biaya, 0),
       selesai: akhirE && akhirE.tgl, perkiraan: perk, menitPerlu: Math.ceil(rata * menitPerLevel() / 5) * 5 };
   }
+  hari.filter(h => !(ingT && h.tgl <= ingT)).forEach(ekstraIng);   // tanpa target / sesudah target: dari sisa antrean
   // Matematika & Bahasa Indonesia (hanya sebelum TKA): dibagi rata ke hari belajar; 7 hari belajar terakhir untuk mengulang
   const belajarTKA = tka ? belajar.filter(h => h.tgl < tka) : [];
-  const Q = tka ? PULAU_TKA.map(sisaLevel) : [[], []], total = Q[0].length + Q[1].length, awalQ = Q.map(q => q.length || 1);
+  const Q = PULAU_TKA.map(sisaLevel), total = tka ? Q[0].length + Q[1].length : 0, awalQ = Q.map(q => q.length || 1);
   const cadUlang = belajarTKA.length > 21 ? 7 : belajarTKA.length > 10 ? 3 : 0, efektif = Math.max(1, belajarTKA.length - cadUlang);
   const perlu = Math.ceil(total / efektif), target = Math.min(kapasitas, perlu);
   const ambilTKA = (h, n) => { const it = [];
     for (let k = 0; k < n && (Q[0].length || Q[1].length); k++) it.push(Q[!Q[1].length ? 0 : !Q[0].length ? 1 : (Q[0].length / awalQ[0] >= Q[1].length / awalQ[1] ? 0 : 1)].shift());
     it.sort((p, q) => (p.m === q.m ? p.L - q.L : 0)).forEach(x => tambahTugas(h, { jenis: "level", ...x })); sisaCap.set(h, sisaCap.get(h) - it.length); };
-  belajarTKA.forEach(h => ambilTKA(h, Math.min(target, Math.max(0, sisaCap.get(h))) + plus(h)));
+  const ekstraTKA = h => { if (!h.ekstra) return; PULAU_TKA.forEach((pl, i) => {
+    for (let k = 0; k < h.ekstra[pl]; k++) { const x = Q[i].shift(); if (x) { tambahTugas(h, { jenis: "level", ...x }); h.ekN[pl]++; } else { ulangEkstra(h, pl); break; } } }); };
+  const diTKA = new Set(belajarTKA);
+  // Urut tanggal sebelum TKA: jatah harian, lalu tugas ekstra (di atas jatah, juga di hari libur)
+  (tka ? hari.filter(h => h.tgl < tka && (diTKA.has(h) || h.ekstra)) : []).forEach(h => { if (diTKA.has(h)) ambilTKA(h, Math.min(target, Math.max(0, sisaCap.get(h))) + plus(h)); ekstraTKA(h); });
   if (Q[0].length || Q[1].length) belajarTKA.forEach(h => ambilTKA(h, sisaCap.get(h)));   // sisa: isi waktu yang masih kosong
   belajarTKA.forEach(h => { if (!h.tugas.length) h.tugas.push({ jenis: "ulang" }); });
+  const sisaTakTerbagi = tka ? Q[0].length + Q[1].length : 0;
+  hari.filter(h => !(tka && h.tgl < tka)).forEach(ekstraTKA);   // tanpa tanggal TKA / sesudah TKA: dari sisa materi
   belajar.forEach(h => { if (!h.tugas.length) h.jenis = "bebas"; });   // sesudah TKA tanpa tugas: hari bebas
-  const sisaTakTerbagi = Q[0].length + Q[1].length;
+  hari.forEach(h => { if (h.ekN) h.tugas = tandaiEkstra(h.tugas, h.ekN);
+    // Pos Tes Penguatan dari orang tua: ditambahkan di atas tugas hari itu
+    const k = h.jenis !== "hariH" && h.jenis !== "rehat" && tesKhususPada(h.tgl); if (k) { h.khusus = k.pl; h.tugas.push({ jenis: "khusus", tid: AWALAN_KHUSUS + h.tgl }); } });
   const selesaiMateri = [...belajarTKA].reverse().find(h => h.tugas.some(t => t.jenis === "level" && PULAU_TKA.includes(cariMisi(t.m).pulau)));
   return { status: "ok", tka, ingT, akhir: tambahHari(ujung, -1), hari, total, target, kapasitas, perlu, simLebih: tes.simLebih, sisaTakTerbagi, menit: a.menit, selesaiMateri: selesaiMateri && selesaiMateri.tgl,
     awalSim: (hari.find(h => h.jenis === "sim" && !h.posTes) || {}).tgl, sims: tes.sims, ing,
@@ -218,11 +273,14 @@ function statusIng(r) {
 /* Catatan harian target vs dikerjakan (ikut tersinkron, 60 hari) untuk Dasbor Ortu */
 function catatHarian(r) {
   const th = tugasHariIni(r), st = th.tugas.map(statusTugas), c = { t: st.reduce((a, x) => a + x.n, 0), s: st.reduce((a, x) => a + x.sel, 0), j: th.jenis };
+  // Tugas ekstra (e = [jumlah, dikerjakan]) dan Pos Tes Penguatan (k = [pelajaran, nilai atau -1]) hari itu, untuk Dasbor Ortu
+  const iE = th.tugas.map((t, i) => i).filter(i => th.tugas[i].ek); if (iE.length) c.e = [iE.reduce((a, i) => a + st[i].n, 0), iE.reduce((a, i) => a + st[i].sel, 0)];
+  const tk = th.tugas.find(t => t.jenis === "khusus"); if (tk && cariTes(tk.tid)) { const rw = riwayatTes(tk.tid); c.k = [cariTes(tk.tid).pulau, rw.length ? rw[rw.length - 1].nilai : -1]; }
   /* Sesi tambahan beres → tanggalnya disimpan tersendiri (ikut sinkron), supaya perangkat lain ikut mencentang
      walau daftar tugas hari ini di sana disusun ulang atau nomor misinya berbeda (22 Nov 2026) */
   if (S.remediBeres !== th.tgl && th.tugas.some((t, i) => t.jenis === "remedi" && st[i].beres)) { S.remediBeres = th.tgl; simpanData(); }
   const lama = (S.rencanaCatatan || {})[th.tgl];
-  if (!lama || lama.t !== c.t || lama.s !== c.s || lama.j !== c.j) {
+  if (!lama || JSON.stringify(lama) !== JSON.stringify(c)) {
     S.rencanaCatatan = Object.fromEntries(Object.entries({ ...(S.rencanaCatatan || {}), [th.tgl]: c }).sort().slice(-60)); simpanData();
   }
   return { th, st, n: c.t, sel: c.s };
@@ -270,7 +328,7 @@ function susunTugasHari(lama, baru, lulus) {
   const hasil = (baru || []).filter(t => {
     if (t.jenis === "level" || t.jenis === "sub") { const x = tetap.find(x => x.jenis === t.jenis && x.m === t.m && x.dari <= t.sampai && t.dari <= x.sampai);
       if (x) { potong[grupTugas(t)] -= Math.min(x.sampai, t.sampai) - Math.max(x.dari, t.dari) + 1; return false; } return true; }
-    return !tetap.some(x => x.jenis === t.jenis && (x.tid || "") === (t.tid || "")); }).map(t => ({ ...t }));
+    return !tetap.some(x => x.jenis === t.jenis && (x.tid || x.pl || "") === (t.tid || t.pl || "")); }).map(t => ({ ...t }));
   for (let i = hasil.length - 1; i >= 0; i--) { const t = hasil[i]; if (t.jenis !== "level" && t.jenis !== "sub") continue;
     const g = grupTugas(t), n = t.sampai - t.dari + 1; if (potong[g] <= 0) continue;
     if (n <= potong[g]) { potong[g] -= n; hasil.splice(i, 1); } else { t.sampai -= potong[g]; potong[g] = 0; } }
@@ -281,14 +339,14 @@ function tugasHariIni(r) {
   const h = hariIni();
   // Kunci dinormalkan (urutan pilihan hari tes bisa berbeda antarperangkat → dulu memicu susun ulang bolak-balik)
   const ht = Object.keys(S.hariTes || {}).sort().map(k => [k, S.hariTes[k].w]);
-  const kunci = JSON.stringify([S.tka, aturRencana(), liburPilihan(), cepatPilihan(), ht]);   // pengaturan berubah → susun ulang tugas hari ini
+  const kunci = JSON.stringify([S.tka, aturRencana(), liburPilihan(), cepatPilihan(), ht, ekstraHari(h), (tesKhususPada(h) || {}).pl || ""]);   // pengaturan berubah → susun ulang tugas hari ini
   if (!hariBeku(h) || S.rencanaHari.kunci !== kunci) {
     const d = r.hari && r.hari[0] && r.hari[0].tgl === h ? r.hari[0] : null;
     const baca = !!S.rencanaHari && S.rencanaHari.remediBaca === h, lama = hariBeku(h) ? S.rencanaHari : null, lulus = lulusBaruHariIni();
     const kiniTka = totalLevelTKA() - PULAU_TKA.reduce((s, pl) => s + sisaLevel(pl).length, 0), kiniIng = sisaInggris().reduce((s, x) => s + x.biaya, 0);
     const baruTka = lulus.filter(x => PULAU_TKA.includes(cariMisi(x.m).pulau)).length;
     S.rencanaHari = { ...(baca ? { remediBaca: h } : {}), tgl: h, kunci, dibuat: Date.now(), jenis: d ? d.jenis : "libur",
-      tugas: susunTugasHari(lama && lama.tugas, d ? d.tugas : [], lulus),
+      tugas: tandaiEkstra(susunTugasHari(lama && lama.tugas, d ? d.tugas : [], lulus), d && d.ekN),
       awal: { tka: Math.min(lama && lama.awal ? lama.awal.tka : Infinity, kiniTka - baruTka), ing: Math.max(lama && lama.awal ? lama.awal.ing : 0, kiniIng + (lama ? 0 : ingBaruHariIni(lulus))) } };
     simpanData(false);
   }
@@ -318,9 +376,17 @@ function statusTugas(t) {
   if (t.jenis === "sim") { const hari = riwayatTes(t.tid).some(x => hariIni(new Date(x.t)) === hariIni()) || terbaikTes(t.tid) >= BATAS_TES; return { n: 1, sel: hari ? 1 : 0, beres: hari }; }
   /* Level ulang: cukup lulus satu level misi itu hari ini (nomor level di salinan perangkat lain bisa berbeda) */
   if (t.jenis === "remedi") { const ok = S.remediBeres === hariIni() || (t.m ? logHari(hariIni()).some(x => x.m === t.m && x.lulus) : !!(S.rencanaHari && S.rencanaHari.remediBaca === hariIni())); return { n: 1, sel: ok ? 1 : 0, beres: ok }; }
+  if (t.jenis === "khusus") { const ok = riwayatTes(t.tid).length > 0; return { n: 1, sel: ok ? 1 : 0, beres: ok }; }
+  if (t.jenis === "ulang" && t.pl) { const ok = logHari(hariIni()).some(x => x.lulus && cariMisi(x.m) && cariMisi(x.m).pulau === t.pl); return { n: 1, sel: ok ? 1 : 0, beres: ok }; }
   const ada = logHari(hariIni()).length > 0 || (S.harian.tgl === hariIni() && S.harian.selesai); return { n: 1, sel: ada ? 1 : 0, beres: ada };
 }
 function teksTugas(t) {
+  const x = teksTugasDasar(t); if (t.ek) x.sub += ' · <b class="rc-ek">➕ tugas ekstra</b>'; return x;
+}
+function teksTugasDasar(t) {
+  if (t.jenis === "khusus") { const s = cariTes(t.tid), pl = s ? cariPulau(s.pulau) : cariPulau("mtk");
+    return { ikon: "💪", judul: `Pos Tes Penguatan · ${pl.judul}`, sub: `${KHUSUS_SOAL} soal · ${KHUSUS_MENIT} menit · materi yang masih sulit · dari orang tua` }; }
+  if (t.jenis === "ulang" && t.pl) return { ikon: "🔁", judul: `Ulangi materi ${cariPulau(t.pl).judul} yang masih lemah`, sub: "Materi baru sudah habis: kerjakan ulang level dengan bintang sedikit" };
   if (t.jenis === "level") { const m = cariMisi(t.m); return { ikon: m.ikon, judul: m.judul, sub: `${cariPulau(m.pulau).judul} · Level ${t.dari}${t.sampai > t.dari ? `–${t.sampai}` : ""}` }; }
   if (t.jenis === "sub") { const m = cariMisi(t.m), nm = NAMA_SUB[jenisIng(lvIng(t.m))];
     return { ikon: m.ikon, judul: m.judul, sub: `Bahasa Inggris · Dengar &amp; Baca · sub level ${t.dari + 1}${t.sampai > t.dari ? `–${t.sampai + 1}` : ` (${nm[t.dari]})`}` }; }
@@ -336,7 +402,8 @@ function mulaiTugas(t) {
     return lv + 1 <= 10 ? mulaiLevel(t.m, Math.max(t.dari, lv + 1)) : tampil("jalur", t.m); }
   if (t.jenis === "sim") return tampil("postes", t.tid);
   if (t.jenis === "remedi") return bukaRemedi(t);
-  const lemah = MISI.filter(m => PULAU_TKA.includes(m.pulau) && dataMisi(m.id).total >= 5).sort((a, b) => dataMisi(a.id).benar / dataMisi(a.id).total - dataMisi(b.id).benar / dataMisi(b.id).total)[0];
+  if (t.jenis === "khusus") return tampil("postes", t.tid);
+  const lemah = MISI.filter(m => (t.pl ? m.pulau === t.pl : PULAU_TKA.includes(m.pulau)) && dataMisi(m.id).total >= 5).sort((a, b) => dataMisi(a.id).benar / dataMisi(a.id).total - dataMisi(b.id).benar / dataMisi(b.id).total)[0];
   return lemah ? tampil("jalur", lemah.id) : mulaiHarian();
 }
 /* ---------- Sesi tambahan & pengingat tes (11 Nov 2026) ---------- */
@@ -391,11 +458,14 @@ function ingatkanTes() {
     [[d === 0 ? "Mulai tes ▶" : "Siap! 💪", "tbl-utama", d === 0 ? () => tampil("postes", x.t.id) : null], ...(d === 0 ? [["Nanti", "tbl-putih", null]] : [])]);
 }
 /* Kartu di layar Rencana: tes berikutnya, pilihan hari, dan Sesi tambahan */
+/* Pos Tes Penguatan yang belum dikerjakan: 7 hari ke belakang (terlewat, masih bisa dikerjakan) sampai 30 hari ke depan */
+const khususBelum = () => Object.keys(S.tesKhusus || {}).filter(k => tesKhususPada(k) && k >= tambahHari(hariIni(), -7) && k <= tambahHari(hariIni(), 30) && !riwayatTes(AWALAN_KHUSUS + k).length).sort();
 function kartuJadwalTes(r) {
-  const daftar = tesBerikut(r, 4), R = remediAktif(r.hari, r.tka, r.ingT);
-  if (!daftar.length && !R.length) return "";
+  const daftar = tesBerikut(r, 4), R = remediAktif(r.hari, r.tka, r.ingT), K = khususBelum();
+  if (!daftar.length && !R.length && !K.length) return "";
   return `<div class="kartu"><h2 class="rc-h2">📝 Jadwal tes</h2><p class="ket" style="margin:0 0 8px">Pos Tes &amp; Simulasi TKA: ${TES_SOAL} soal · ${TES_MENIT} menit · satu tes di akhir pekan (Sabtu atau Minggu pilihanmu). Hari tes tanpa latihan lain. Targetnya nilai <b>${BATAS_TES}</b>.</p>
-    <div class="rc-tugas">${daftar.map(({ h, t }) => `<div class="rc-item"><span class="rc-item-ikon">${t.tka ? "🎯" : "📝"}</span><span class="rc-item-isi"><b>${namaTes(t)}</b><span class="ket">${HARI_PENUH[h.w]}, ${tglIndo(h.tgl)} · ${kapanTeks(h.tgl)}${riwayatTes(t.id).length ? " · tes ulang" : ""}${h.akhirPekan ? "" : " · hari tes tambahan"}</span>${h.tgl > hariIni() ? pilihHariTesHtml(h) : ""}</span></div>`).join("")}</div>
+    <div class="rc-tugas">${daftar.map(({ h, t }) => `<div class="rc-item"><span class="rc-item-ikon">${t.tka ? "🎯" : "📝"}</span><span class="rc-item-isi"><b>${namaTes(t)}</b><span class="ket">${HARI_PENUH[h.w]}, ${tglIndo(h.tgl)} · ${kapanTeks(h.tgl)}${riwayatTes(t.id).length ? " · tes ulang" : ""}${h.akhirPekan ? "" : " · hari tes tambahan"}</span>${h.tgl > hariIni() ? pilihHariTesHtml(h) : ""}</span></div>`).join("")}
+      ${K.map(k => `<div class="rc-item"><span class="rc-item-ikon">💪</span><span class="rc-item-isi"><b>Pos Tes Penguatan · ${cariPulau(tesKhususPada(k).pl).judul}</b><span class="ket">${HARI_PENUH[hariKe(k)]}, ${tglIndo(k)} · ${k < hariIni() ? "terlewat, masih bisa dikerjakan" : kapanTeks(k)} · ${KHUSUS_SOAL} soal · ${KHUSUS_MENIT} menit · dari orang tua</span></span>${k <= hariIni() ? `<button class="tbl tbl-utama tbl-kecil" data-ke="postes" data-arg="${AWALAN_KHUSUS + k}">Mulai ▶</button>` : ""}</div>`).join("")}</div>
     ${R.length ? `<ul class="ket rc-catatan">${R.map(z => `<li>🔧 <b>Sesi tambahan ${namaTes(z.t)}</b> (nilai ${z.c.nilai}): setiap hari belajar sampai tes ulang ${tglIndo(z.sampai)}; latihan harian berkurang 1 level.</li>`).join("")}</ul>` : ""}</div>`;
 }
 function kesiapan(r) {
@@ -467,7 +537,8 @@ function lRencana() {
     <div class="kartu"><div class="rc-judul"><h2 class="rc-h2">🗓️ Kalender belajar</h2><button type="button" class="tbl tbl-putih tbl-kecil" id="rc-lipat-semua">Buka semua</button></div>
       <p class="ket" style="margin:0 0 6px">Ketuk nama bulan untuk membuka atau menutup. Ketuk tanggal untuk melihat tugasnya.</p>
       <div id="rc-kalender">${kalenderRencana(r)}</div>
-      <div class="rc-legenda kecil"><span><i class="belajar"></i>Belajar</span><span><i class="sim"></i>Simulasi TKA / Pos Tes</span><span><i class="libur"></i>Libur</span><span><i class="rehat"></i>Rehat</span><span><i class="hariH"></i>Hari H</span></div></div>
+      <div class="rc-legenda kecil"><span><i class="belajar"></i>Belajar</span><span><i class="sim"></i>Simulasi TKA / Pos Tes</span><span><i class="libur"></i>Libur</span><span><i class="rehat"></i>Rehat</span><span><i class="hariH"></i>Hari H</span><span>➕ Tugas ekstra</span><span>💪 Pos Tes Penguatan</span></div>
+      <p class="ket" style="margin:6px 0 0">👨‍👩‍👧 Orang tua: ketuk tanggal untuk menambah <b>Pos Tes Penguatan</b> (${KHUSUS_SOAL} soal dari materi yang masih sulit). Tugas ekstra diatur di kartu Tabungan belajar.</p></div>
 
     <div class="kartu"><h2 class="rc-h2">📊 Ringkasan rencana</h2>
       <div class="rc-ringkas">${PULAU_TKA.map(pl => { const p = cariPulau(pl), sl = sisaLevel(pl).length, tot = MISI.filter(m => m.pulau === pl).length * 10, sm = paketTKA(pl).filter(t => terbaikTes(t.id) >= TES_TUNTAS).length;
@@ -490,7 +561,11 @@ function lRencana() {
   pasangTabungan();
   layar.querySelectorAll("[data-tugas]").forEach(b => b.addEventListener("click", () => { bunyi.klik(); mulaiTugas(th.tugas[+b.dataset.tugas]); }));
   const kal = layar.querySelector("#rc-kalender");
-  kal.addEventListener("click", e => { const b = e.target.closest("[data-tgl]"); if (!b) return; bunyi.klik(); pilihTgl = b.dataset.tgl;
+  kal.addEventListener("click", e => {
+    const kb = e.target.closest("[data-khusus]"), kh = e.target.closest("[data-khusus-hapus]");
+    if (kb) { bunyi.klik(); const [tg, pl] = kb.dataset.khusus.split("|"); mintaIzinOrtu(() => jadwalkanKhusus(tg, pl)); return; }
+    if (kh) { bunyi.klik(); const tg = kh.dataset.khususHapus; mintaIzinOrtu(() => { simpanKhusus(tg, { ...(S.tesKhusus[tg] || {}), hapus: 1, t: Date.now() }); tampilPesan("Pos Tes Penguatan dibatalkan"); lRencana(); }); return; }
+    const b = e.target.closest("[data-tgl]"); if (!b) return; bunyi.klik(); pilihTgl = b.dataset.tgl;
     kal.querySelectorAll(".dipilih").forEach(x => x.classList.remove("dipilih")); b.classList.add("dipilih"); tampilDetail(r, pilihTgl); });
   const lipat = layar.querySelector("#rc-lipat-semua"), semua = () => [...kal.querySelectorAll("details")];
   const segarLipat = () => { lipat.textContent = semua().every(d => d.open) ? "Tutup semua" : "Buka semua"; };
@@ -529,27 +604,42 @@ function garisIng(r) {
 }
 /* ---------- Tabungan belajar: anak memilih memakai kelebihannya ---------- */
 function kartuTabungan(r, sj) {
-  if (!r.tka) return "";
-  const tab = Math.max(0, sj ? sj.selisih : 0), per = Math.max(1, r.target || 1), cukup = Math.floor(tab / per), mode = alatTabungan, pilih = liburPilihan(), cepat = cepatPilihan();
-  const calon = r.hari.filter(h => h.tgl < tambahHari(hariIni(), 14) && (h.jenis === "belajar" || h.piknik)).slice(0, 12);
-  return `<div class="kartu rc-tabungan"><div class="rc-judul"><h2 class="rc-h2">💰 Tabungan belajar</h2><span class="rc-tab-angka ${tab ? "ada" : ""}">${tab} level</span></div>
-    <p class="ket" style="margin:0 0 10px">${tab ? `Kamu sudah <b>lebih cepat ${tab} level</b> dari jadwal. Hebat! Kamu boleh memilih cara memakainya.` : "Kerjakan lebih dari target harian untuk menabung. Tabungan bisa dipakai untuk hari libur (misalnya piknik) atau untuk menyelesaikan materi lebih cepat."}</p>
+  const adaTKA = !!r.tka, mode = adaTKA || alatTabungan === "ekstra" ? alatTabungan : null;
+  const tab = Math.max(0, sj ? sj.selisih : 0), per = Math.max(1, r.target || 1), cukup = Math.floor(tab / per), pilih = liburPilihan(), cepat = cepatPilihan();
+  const batas = tambahHari(hariIni(), 14);
+  const calon = r.hari.filter(h => h.tgl < batas && (mode === "ekstra" || h.ekstra ? bolehEkstra(h) : adaTKA && (h.jenis === "belajar" || h.piknik))).slice(0, 14);
+  const ekstraNanti = Object.keys(S.ekstraPilihan || {}).filter(k => k >= hariIni() && ekstraHari(k)).sort();
+  const isiTgl = h => { const e = h.ekstra, nE = mode === "ekstra" ? (e ? e[mapelEkstra] : 0) : jumlahEkstra(e);
+    const dasar = h.piknik ? "🌴" : h.cepat ? "🚀" : h.jenis === "sim" ? "📝" : h.jenis === "libur" || h.jenis === "bebas" ? "😴" : jumlahButir(h) - jumlahEkstra(h.ekN) || "";
+    return mode === "ekstra" ? (nE ? `➕${nE}` : dasar) : `${dasar}${nE ? ` ➕${nE}` : ""}`; };
+  const judulMapel = pl => ({ mtk: "Matematika", bin: "B. Indonesia", big: "B. Inggris" })[pl];
+  return `<div class="kartu rc-tabungan"><div class="rc-judul"><h2 class="rc-h2">${adaTKA ? "💰 Tabungan belajar" : "➕ Tugas ekstra"}</h2>${adaTKA ? `<span class="rc-tab-angka ${tab ? "ada" : ""}">${tab} level</span>` : ""}</div>
+    <p class="ket" style="margin:0 0 10px">${!adaTKA ? "Orang tua bisa menambah tugas Matematika, Bahasa Indonesia, atau Bahasa Inggris pada tanggal tertentu, juga di hari libur." : tab ? `Kamu sudah <b>lebih cepat ${tab} level</b> dari jadwal. Hebat! Kamu boleh memilih cara memakainya.` : "Kerjakan lebih dari target harian untuk menabung. Tabungan bisa dipakai untuk hari libur (misalnya piknik) atau untuk menyelesaikan materi lebih cepat."}</p>
     <div class="rc-mode" role="radiogroup" aria-label="Cara memakai tabungan">
-      <button type="button" role="radio" aria-checked="${mode === "libur"}" data-mode="libur"><b>🌴 Ringankan &amp; boleh libur</b><span>Ketuk tanggal untuk menjadikannya hari libur. Ketuk lagi untuk membatalkan.</span></button>
-      <button type="button" role="radio" aria-checked="${mode === "cepat"}" data-mode="cepat"><b>🚀 Percepat selesai</b><span>Ketuk tanggal: hari libur kembali normal, hari normal jadi hari cepat (+1 level TKA dan +1 level Bahasa Inggris).</span></button></div>
+      ${adaTKA ? `<button type="button" role="radio" aria-checked="${mode === "libur"}" data-mode="libur"><b>🌴 Ringankan &amp; boleh libur</b><span>Ketuk tanggal untuk menjadikannya hari libur. Ketuk lagi untuk membatalkan.</span></button>
+      <button type="button" role="radio" aria-checked="${mode === "cepat"}" data-mode="cepat"><b>🚀 Percepat selesai</b><span>Ketuk tanggal: hari libur kembali normal, hari normal jadi hari cepat (+1 level TKA dan +1 level Bahasa Inggris).</span></button>` : ""}
+      <button type="button" role="radio" aria-checked="${mode === "ekstra"}" data-mode="ekstra"><b>➕ Tugas ekstra</b><span>Khusus orang tua (PIN): tambah level Matematika, B. Indonesia, atau B. Inggris pada tanggal mana pun, juga hari libur. Tugas harian tetap.</span></button></div>
+    ${mode === "ekstra" ? `<div class="rc-mapel-ekstra" role="radiogroup" aria-label="Pelajaran tugas ekstra">${MAPEL_EKSTRA.map(pl => `<button type="button" role="radio" aria-checked="${mapelEkstra === pl}" data-ekstra-mapel="${pl}">${cariPulau(pl).ikon} Ekstra ${judulMapel(pl)}</button>`).join("")}</div>` : ""}
     <h3 class="rc-sub">📅 Pilih tanggal (14 hari ke depan)</h3>
-    <p class="ket" style="margin:0 0 8px">${mode === "libur" ? "🌴 Ketuk tanggal yang ingin kamu liburkan." : mode === "cepat" ? "🚀 Ketuk tanggal yang ingin kamu percepat, atau hari libur yang ingin kamu batalkan." : "Semua hari normal sesuai rencana. Pilih 🌴 atau 🚀 di atas, lalu ketuk tanggalnya."}</p>
-    <div class="rc-libur-pilih">${calon.map(h => `<button type="button" data-libur="${h.tgl}" class="${h.piknik ? "libur" : h.cepat ? "cepat" : ""}" aria-pressed="${h.piknik || h.cepat}"><span>${HARI_SINGKAT[h.w]}</span><b>${+h.tgl.slice(8)}</b><i>${h.piknik ? "🌴" : h.cepat ? "🚀" : h.jenis === "sim" ? "📝" : jumlahButir(h) || ""}</i></button>`).join("") || '<span class="ket">Tidak ada hari belajar dalam 14 hari ke depan.</span>'}</div>
-    <p class="ket" style="margin:8px 0 0">${pilih.length ? `🌴 Hari libur pilihanmu: <b>${pilih.map(x => `${HARI_SINGKAT[hariKe(x)]} ${tglRingkas(x)}`).join(", ")}</b>. ` : ""}${cepat.length ? `🚀 Hari cepat: <b>${cepat.map(x => `${HARI_SINGKAT[hariKe(x)]} ${tglRingkas(x)}`).join(", ")}</b>. ` : ""}${tab ? `Tabunganmu cukup untuk ±<b>${cukup} hari libur</b> tanpa menambah target hari lain.` : "Belum ada tabungan: bila tetap libur, target hari lain sedikit naik."}${pilih.length > cukup ? " ⚠️ Libur pilihanmu lebih banyak dari tabungan, jadi target beberapa hari lain sedikit naik." : ""}</p></div>`;
+    <p class="ket" style="margin:0 0 8px">${mode === "libur" ? "🌴 Ketuk tanggal yang ingin kamu liburkan." : mode === "cepat" ? "🚀 Ketuk tanggal yang ingin kamu percepat, atau hari libur yang ingin kamu batalkan."
+      : mode === "ekstra" ? `➕ Ketuk tanggal untuk menambah 1 ${mapelEkstra === "big" ? "tugas" : "level"} ${judulMapel(mapelEkstra)}. Ketuk lagi untuk menambah (paling banyak ${EKSTRA_MAKS}); ketukan berikutnya membatalkan. Hari tes, rehat, dan hari TKA tidak bisa dipilih.`
+      : adaTKA ? "Semua hari normal sesuai rencana. Pilih 🌴 atau 🚀 di atas, lalu ketuk tanggalnya." : "Pilih ➕ Tugas ekstra di atas, lalu ketuk tanggalnya."}</p>
+    <div class="rc-libur-pilih">${calon.map(h => `<button type="button" data-libur="${h.tgl}" class="${h.piknik ? "libur" : h.cepat ? "cepat" : ""} ${h.ekstra ? "ekstra" : ""}" aria-pressed="${!!(h.piknik || h.cepat || (mode === "ekstra" && h.ekstra && h.ekstra[mapelEkstra]))}"><span>${HARI_SINGKAT[h.w]}</span><b>${+h.tgl.slice(8)}</b><i>${isiTgl(h)}</i></button>`).join("") || '<span class="ket">Tidak ada hari belajar dalam 14 hari ke depan.</span>'}</div>
+    ${ekstraNanti.length ? `<p class="ket" style="margin:8px 0 0">➕ Tugas ekstra dari orang tua: <b>${ekstraNanti.map(k => `${HARI_SINGKAT[hariKe(k)]} ${tglRingkas(k)} (${teksEkstra(ekstraHari(k))})`).join(", ")}</b>.</p>` : ""}
+    ${adaTKA ? `<p class="ket" style="margin:8px 0 0">${pilih.length ? `🌴 Hari libur pilihanmu: <b>${pilih.map(x => `${HARI_SINGKAT[hariKe(x)]} ${tglRingkas(x)}`).join(", ")}</b>. ` : ""}${cepat.length ? `🚀 Hari cepat: <b>${cepat.map(x => `${HARI_SINGKAT[hariKe(x)]} ${tglRingkas(x)}`).join(", ")}</b>. ` : ""}${tab ? `Tabunganmu cukup untuk ±<b>${cukup} hari libur</b> tanpa menambah target hari lain.` : "Belum ada tabungan: bila tetap libur, target hari lain sedikit naik."}${pilih.length > cukup ? " ⚠️ Libur pilihanmu lebih banyak dari tabungan, jadi target beberapa hari lain sedikit naik." : ""}</p>` : ""}</div>`;
 }
 function pasangTabungan() {
   const k = layar.querySelector(".rc-tabungan"); if (!k) return;
   k.addEventListener("click", e => {
-    const m = e.target.closest("[data-mode]"), l = e.target.closest("[data-libur]");
+    const m = e.target.closest("[data-mode]"), l = e.target.closest("[data-libur]"), em = e.target.closest("[data-ekstra-mapel]");
+    if (em) { bunyi.klik(); mapelEkstra = em.dataset.ekstraMapel; lRencana(); return; }
+    if (m && m.dataset.mode === "ekstra" && alatTabungan !== "ekstra") { bunyi.klik(); mintaIzinOrtu(() => { alatTabungan = "ekstra"; tampilPesan("➕ Pilih pelajaran, lalu ketuk tanggalnya"); lRencana(); }); return; }
+    if (l && alatTabungan === "ekstra") { bunyi.klik(); const tg = l.dataset.libur; mintaIzinOrtu(() => ubahEkstra(tg)); return; }
     if (m) { bunyi.klik(); alatTabungan = alatTabungan === m.dataset.mode ? null : m.dataset.mode;
       tampilPesan(alatTabungan === "libur" ? "🌴 Ketuk tanggal yang ingin kamu liburkan" : alatTabungan === "cepat" ? "🚀 Ketuk tanggal yang ingin kamu percepat" : "Semua hari tetap sesuai pilihanmu"); lRencana(); }
     if (l) { bunyi.klik(); const tg = l.dataset.libur, lib = new Set(liburPilihan()), cep = new Set(cepatPilihan()), nama = `${HARI_PENUH[hariKe(tg)]} ${tglIndo(tg)}`;
-      if (!alatTabungan) { tampilPesan("Pilih dulu 🌴 Ringankan atau 🚀 Percepat di atas, lalu ketuk tanggalnya"); return; }
+      if (!alatTabungan) { tampilPesan(r0Tka() ? "Pilih dulu 🌴 Ringankan, 🚀 Percepat, atau ➕ Tugas ekstra di atas, lalu ketuk tanggalnya" : "Pilih dulu ➕ Tugas ekstra di atas, lalu ketuk tanggalnya"); return; }
+      const hr = buatRencana().hari.find(x => x.tgl === tg); if (!hr || !(hr.jenis === "belajar" || hr.piknik)) { tampilPesan("Hari itu memang bukan hari belajar"); return; }
       let pesan;
       if (alatTabungan === "libur") { if (lib.has(tg)) { lib.delete(tg); pesan = `Libur dibatalkan, ${nama} kembali normal`; } else { lib.add(tg); cep.delete(tg); pesan = `🌴 ${nama} jadi hari libur`; } }
       else if (lib.has(tg)) { lib.delete(tg); pesan = `${nama} kembali normal sesuai rencana`; }
@@ -558,6 +648,17 @@ function pasangTabungan() {
       S.liburPilihan = [...lib].sort(); S.cepatPilihan = [...cep].sort(); S.waktu = { ...(S.waktu || {}), rencana: Date.now() }; simpanData();
       tampilPesan(pesan); lRencana(); }
   });
+}
+const r0Tka = () => !!S.tka && S.tka > hariIni();
+/* Tugas ekstra: ketuk tanggal → +1 untuk pelajaran terpilih (0 → 1 → 2 → 3 → 0) */
+function ubahEkstra(tg) {
+  const h = buatRencana().hari.find(x => x.tgl === tg), nama = `${HARI_SINGKAT[hariKe(tg)]} ${tglRingkas(tg)}`;
+  if (!bolehEkstra(h)) { tampilPesan("Hari tes, rehat, dan hari TKA tidak bisa diberi tugas ekstra"); return; }
+  const lama = ekstraHari(tg) || { mtk: 0, bin: 0, big: 0 }, n = (lama[mapelEkstra] + 1) % (EKSTRA_MAKS + 1), baru = { ...lama, [mapelEkstra]: n, t: Date.now() };
+  const batas = tambahHari(hariIni(), -60);
+  S.ekstraPilihan = Object.fromEntries(Object.entries({ ...(S.ekstraPilihan || {}), [tg]: baru }).filter(([k]) => k >= batas)); simpanData();
+  const nm = ({ mtk: "Matematika", bin: "Bahasa Indonesia", big: "Bahasa Inggris" })[mapelEkstra];
+  tampilPesan(n ? `➕ ${nama}: ekstra ${nm} ${n} ${mapelEkstra === "big" ? "tugas" : "level"}` : `${nama}: tugas ekstra ${nm} dibatalkan`); lRencana();
 }
 const tglRingkas = t => { const [y, m, d] = t.split("-").map(Number); return `${d} ${["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"][m - 1]}${y !== new Date().getFullYear() ? " " + y : ""}`; };
 function mingguIni(r) {
@@ -589,7 +690,8 @@ function kalenderRencana(r) {
       const t = `${b}-${String(d).padStart(2, "0")}`, h = peta[t];
       if (t < awal || t > akhir) { html += `<span class="rc-tg ${t < awal ? "dulu" : "luar"}">${t < awal ? d : ""}</span>`; continue; }
       const kls = t === r.tka ? "hariH" : h ? h.jenis : "luar", n = h ? jumlahButir(h) : 0;
-      html += `<button type="button" class="rc-tg ${kls} ${t === awal ? "kini" : ""} ${t === pilihTgl ? "dipilih" : ""}" data-tgl="${t}" aria-label="${tglIndo(t)}">${d}${h && h.piknik ? "<i>🌴</i>" : h && h.cepat ? `<i>🚀${n || ""}</i>` : kls === "sim" ? "<i>📝</i>" : kls === "hariH" ? "<i>🏁</i>" : n ? `<i>${n}</i>` : ""}</button>`;
+      const tanda = (h && h.ekstra ? "➕" : "") + (h && h.khusus ? "💪" : "");
+      html += `<button type="button" class="rc-tg ${kls} ${t === awal ? "kini" : ""} ${t === pilihTgl ? "dipilih" : ""}" data-tgl="${t}" aria-label="${tglIndo(t)}">${tanda ? `<em>${tanda}</em>` : ""}${d}${h && h.piknik ? "<i>🌴</i>" : h && h.cepat ? `<i>🚀${n || ""}</i>` : kls === "sim" ? "<i>📝</i>" : kls === "hariH" ? "<i>🏁</i>" : n ? `<i>${n}</i>` : ""}</button>`;
     }
     html += `</div><div class="rc-detail" data-detail="${b}"></div></details>`;
   }
@@ -599,11 +701,29 @@ function tampilDetail(r, tgl) {
   layar.querySelectorAll(".rc-detail").forEach(x => (x.innerHTML = ""));
   const el = layar.querySelector(`.rc-detail[data-detail="${tgl.slice(0, 7)}"]`); if (!el) return;
   el.closest("details").open = true;
-  const h = r.hari.find(x => x.tgl === tgl);
-  const isi = tgl === r.tka ? "<p>🏁 <b>Hari TKA!</b> Sarapan, datang lebih awal, baca soal pelan-pelan, dan periksa kembali jawabanmu.</p>"
-    : !h ? "" : h.piknik ? "<p>🌴 <b>Libur pilihanmu.</b> Selamat bersenang-senang! Batalkan di kartu Tabungan belajar bila jadi belajar.</p>" : h.jenis === "bebas" ? "<p>🎉 Tidak ada target (sudah tercapai lebih awal).</p>" : h.jenis === "libur" ? "<p>😴 Libur belajar. Istirahat dan bermain.</p>" : h.jenis === "rehat" ? "<p>😌 Rehat sebelum TKA: tidur cukup, siapkan alat tulis, jangan belajar terlalu berat.</p>"
-      : (h.cepat ? "<p>🚀 <b>Hari cepat pilihanmu:</b> +1 level TKA dan +1 level Bahasa Inggris. Batalkan di kartu Tabungan belajar.</p>" : "") + `<ul>${h.tugas.map(t => { const x = teksTugas(t); return `<li><span>${x.ikon}</span><span><b>${x.judul}</b><small>${x.sub}</small></span></li>`; }).join("")}</ul>`;
-  el.innerHTML = `<div class="rc-detail-judul">${HARI_PENUH[hariKe(tgl)]}, ${tglIndo(tgl)}${tgl === hariIni() ? " · hari ini" : ""}</div>${isi}`;
+  const h = r.hari.find(x => x.tgl === tgl), adaTugas = h && h.tugas.length;
+  const catatan = tgl === r.tka ? "<p>🏁 <b>Hari TKA!</b> Sarapan, datang lebih awal, baca soal pelan-pelan, dan periksa kembali jawabanmu.</p>"
+    : !h ? "" : h.piknik ? `<p>🌴 <b>Libur pilihanmu.</b> ${adaTugas ? "Ada tugas dari orang tua di bawah." : "Selamat bersenang-senang!"} Batalkan di kartu Tabungan belajar bila jadi belajar.</p>` : h.jenis === "bebas" ? "<p>🎉 Tidak ada target (sudah tercapai lebih awal).</p>"
+      : h.jenis === "libur" ? `<p>😴 Libur belajar.${adaTugas ? " Ada tugas dari orang tua di bawah." : " Istirahat dan bermain."}</p>` : h.jenis === "rehat" ? "<p>😌 Rehat sebelum TKA: tidur cukup, siapkan alat tulis, jangan belajar terlalu berat.</p>"
+      : h.cepat ? "<p>🚀 <b>Hari cepat pilihanmu:</b> +1 level TKA dan +1 level Bahasa Inggris. Batalkan di kartu Tabungan belajar.</p>" : "";
+  const ek = h && h.ekstra ? `<p>➕ <b>Tugas ekstra dari orang tua:</b> ${teksEkstra(h.ekstra)} (di atas tugas harian).</p>` : "";
+  const daftar = adaTugas && h.jenis !== "rehat" ? `<ul>${h.tugas.map(t => { const x = teksTugas(t); return `<li><span>${x.ikon}</span><span><b>${x.judul}</b><small>${x.sub}</small></span></li>`; }).join("")}</ul>` : "";
+  // Pos Tes Penguatan (orang tua): tambah / batalkan pada tanggal ini
+  const k = tesKhususPada(tgl), sudah = riwayatTes(AWALAN_KHUSUS + tgl).length, bisa = tgl >= hariIni() && tgl !== r.tka && !(h && h.jenis === "rehat");
+  const aksi = !bisa ? "" : `<div class="rc-khusus"><b>💪 Pos Tes Penguatan</b> <span class="ket">· khusus orang tua</span>
+    ${k ? `<p class="ket">${sudah ? `Sudah dikerjakan · nilai <b>${riwayatTes(AWALAN_KHUSUS + tgl).slice(-1)[0].nilai}</b>.` : `${cariPulau(k.pl).ikon} ${cariPulau(k.pl).judul} · ${KHUSUS_SOAL} soal · ${KHUSUS_MENIT} menit dari materi yang masih sulit. Tugas harian tetap.`}</p>${sudah ? "" : `<button type="button" class="tbl tbl-putih tbl-kecil" data-khusus-hapus="${tgl}">Batalkan tes ini</button>`}`
+      : `<p class="ket">Tambahkan tes ${KHUSUS_SOAL} soal dari materi yang sering salah, di luar Pos Tes biasa. Tugas harian tetap.</p><div class="rc-khusus-pilih">${PULAU.map(p => `<button type="button" class="tbl tbl-putih tbl-kecil" data-khusus="${tgl}|${p.id}">${p.ikon} ${p.judul}</button>`).join("")}</div>`}</div>`;
+  el.innerHTML = `<div class="rc-detail-judul">${HARI_PENUH[hariKe(tgl)]}, ${tglIndo(tgl)}${tgl === hariIni() ? " · hari ini" : ""}</div>${catatan}${ek}${daftar}${aksi}`;
+}
+function jadwalkanKhusus(tgl, pl) {
+  const f = fokusKhusus(pl), p = cariPulau(pl);
+  dialog(`<div style="font-size:48px">💪</div><h2>Pos Tes Penguatan · ${p.judul}</h2><p class="ket">${HARI_PENUH[hariKe(tgl)]}, ${tglIndo(tgl)} · ${KHUSUS_SOAL} soal · ${KHUSUS_MENIT} menit. Tugas harian anak tetap; tes ini di luar Pos Tes biasa dan tidak mengubah jadwal.</p>
+    <p class="ket" style="text-align:left;margin-bottom:4px"><b>Materi menurut data sekarang</b> (dipilih ulang saat anak mulai):</p><ul class="ket" style="text-align:left;margin-top:0">${f.map(x => `<li>${cariMisi(x.m).ikon} ${cariMisi(x.m).judul} · Level ${x.L}</li>`).join("")}</ul>`,
+    [["Jadwalkan ✓", "tbl-utama", () => { simpanKhusus(tgl, { pl, t: Date.now() }); tampilPesan(`💪 Pos Tes Penguatan ${p.judul}: ${HARI_SINGKAT[hariKe(tgl)]} ${tglRingkas(tgl)}`); lRencana(); }], ["Batal", "tbl-putih", null]]);
+}
+function simpanKhusus(tgl, x) {
+  const batas = tambahHari(hariIni(), -120);
+  S.tesKhusus = Object.fromEntries(Object.entries({ ...(S.tesKhusus || {}), [tgl]: x }).filter(([k]) => k >= batas)); simpanData();
 }
 
 /* ---------- Dasbor Ortu: target vs kemajuan nyata (12 Okt 2026) ---------- */
@@ -612,6 +732,16 @@ function batangBanding(label, harap, nyata, satuan) {
   return `<div class="rc-banding"><div class="rc-banding-judul">${label}</div>
     <div class="rc-banding-baris"><span>Target</span><div class="rc-bb"><i class="target" style="width:${harap / maks * 100}%"></i></div><b>${harap} ${satuan}</b></div>
     <div class="rc-banding-baris"><span>Nyata</span><div class="rc-bb"><i class="nyata ${nyata >= harap ? "ok" : ""}" style="width:${nyata / maks * 100}%"></i></div><b>${nyata} ${satuan}</b></div></div>`;
+}
+/* Tugas dari orang tua di Dasbor Ortu: tugas ekstra & Pos Tes Penguatan hari ini (status) dan yang akan datang */
+function htmlEkstraOrtu(r) {
+  const th = tugasHariIni(r), kini = th.tugas.map(t => [t, statusTugas(t)]).filter(([t]) => t.ek || t.jenis === "khusus");
+  const nanti = r.hari.filter(h => h.tgl > hariIni() && (h.ekstra || h.khusus)).slice(0, 8);
+  if (!kini.length && !nanti.length) return `<p class="ket" style="margin:0 0 10px">👨‍👩‍👧 Belum ada tugas ekstra atau Pos Tes Penguatan. Atur di <b>📅 Rencana</b>: kartu Tabungan belajar → ➕ Tugas ekstra, atau ketuk tanggal di Kalender belajar → 💪 Pos Tes Penguatan.</p>`;
+  return `<h4 class="rc-sub">👨‍👩‍👧 Tugas dari orang tua</h4><div class="rc-tugas" style="margin-bottom:10px">
+    ${kini.map(([t, s]) => { const x = teksTugasDasar(t), nilai = t.jenis === "khusus" && riwayatTes(t.tid).length ? riwayatTes(t.tid).slice(-1)[0].nilai : null;
+      return `<div class="rc-item ${s.beres ? "beres" : ""}"><span class="rc-cek" aria-hidden="true">${s.beres ? "✓" : ""}</span><span class="rc-item-ikon">${x.ikon}</span><span class="rc-item-isi"><b>Hari ini · ${x.judul}</b><span class="ket">${t.jenis === "khusus" ? (nilai !== null ? `Nilai <b>${nilai}</b>` : "Belum dikerjakan") : `${t.ek ? "➕ Tugas ekstra · " : ""}${x.sub} · ${s.sel}/${s.n}`}</span></span></div>`; }).join("")}
+    ${nanti.map(h => `<div class="rc-item"><span class="rc-item-ikon">${h.khusus ? "💪" : "➕"}</span><span class="rc-item-isi"><b>${HARI_PENUH[h.w]}, ${tglIndo(h.tgl)}</b><span class="ket">${[h.ekstra ? `Tugas ekstra ${teksEkstra(h.ekstra)}` : "", h.khusus ? `Pos Tes Penguatan ${cariPulau(h.khusus).judul}` : ""].filter(Boolean).join(" · ")}${h.jenis === "libur" ? " · hari libur" : ""}</span></span></div>`).join("")}</div>`;
 }
 function htmlRencanaOrtu() {
   const r = buatRencana();
@@ -625,7 +755,9 @@ function htmlRencanaOrtu() {
     const pilihan = (S.liburPilihan || []).includes(tg), belajar = a.hari.includes(w) || a.sim.includes(w);
     let ket, kls; const mulaiRencana = [S.rencanaAwal && S.rencanaAwal.tgl, S.rencanaAwalIng && S.rencanaAwalIng.tgl].filter(Boolean).sort()[0] || hariIni();
     if (!c && tg < mulaiRencana) { ket = lv ? "✨ belajar (sebelum rencana)" : "· sebelum ada rencana"; kls = lv ? "ok" : "libur"; }
-    else if (c && c.t) { ket = c.s >= c.t ? "✅ tercapai" : c.s ? `🟡 ${Math.round(c.s / c.t * 100)}%` : kini ? "⏳ belum" : "✖ tidak"; kls = c.s >= c.t ? "ok" : c.s ? "sebagian" : kini ? "" : "tidak"; }
+    else if (c && c.t) { ket = c.s >= c.t ? "✅ tercapai" : c.s ? `🟡 ${Math.round(c.s / c.t * 100)}%` : kini ? "⏳ belum" : "✖ tidak"; kls = c.s >= c.t ? "ok" : c.s ? "sebagian" : kini ? "" : "tidak";
+      if (c.e) ket += `<small>➕ ekstra ${c.e[1]}/${c.e[0]}</small>`;
+      if (c.k) ket += `<small>💪 Penguatan ${SINGKAT_PULAU[c.k[0]] || ""}: ${c.k[1] >= 0 ? `nilai ${c.k[1]}` : kini ? "belum" : "tidak dikerjakan"}</small>`; }
     else if (pilihan) { ket = "🌴 libur pilihan"; kls = "libur"; }
     else if (!belajar || (c && !c.t)) { ket = lv ? "✨ belajar ekstra" : "😴 libur"; kls = lv ? "ok" : "libur"; }
     else { ket = lv ? "✅ belajar" : kini ? "⏳ belum dibuka" : "✖ tidak dibuka"; kls = lv ? "ok" : kini ? "" : "tidak"; }
@@ -643,6 +775,7 @@ function htmlRencanaOrtu() {
     <p class="ket" style="margin:0 0 10px">🎯 Target = kemajuan sampai kemarin + tugas hari ini.${sj0 ? ` Dibanding jadwal sejak ${tglRingkas(sj0.sejak)}: ${sj0.teks.replace(/ — .*/, "")}.` : ""}</p>
     ${(() => { const x = tesBerikut(r, 2), R = remediAktif(r.hari, r.tka, r.ingT); if (!x.length && !R.length) return "";
       return `<p class="ket" style="margin:0 0 10px">${x.length ? `📝 Tes berikutnya: ${x.map(({ h, t }) => `<b>${namaTes(t)}</b> ${HARI_SINGKAT[h.w]} ${tglRingkas(h.tgl)}${riwayatTes(t.id).length ? " (ulang)" : ""}`).join(", ")}. Hari tes akhir pekan dipilih anak (Sabtu/Minggu).` : ""}${R.map(z => ` 🔧 Sesi tambahan ${namaTes(z.t)} (nilai ${z.c.nilai}) sampai tes ulang ${tglRingkas(z.sampai)}.`).join("")}</p>`; })()}
+    ${htmlEkstraOrtu(r)}
     <h4 class="rc-sub">Catatan 14 hari terakhir</h4>
     <div style="overflow-x:auto"><table class="tabel-laporan rc-tabel-harian"><thead><tr><th>Hari</th><th>Target</th><th>Dikerjakan</th><th>Hasil</th></tr></thead><tbody>${baris.join("")}</tbody></table></div>
     <p class="ket" style="margin:8px 0 0">Target dicatat saat aplikasi dibuka pada hari itu. ${liburPilihan().length ? `Libur pilihan anak berikutnya: <b>${liburPilihan().map(x => `${HARI_SINGKAT[hariKe(x)]} ${tglRingkas(x)}`).join(", ")}</b>. ` : ""}${cepatPilihan().length ? `Hari cepat (+1 level TKA &amp; B. Inggris): <b>${cepatPilihan().map(x => `${HARI_SINGKAT[hariKe(x)]} ${tglRingkas(x)}`).join(", ")}</b>. ` : ""}Waktu belajar ${a.menit} menit/hari · hari belajar ${a.hari.map(i => HARI_SINGKAT[i]).join(", ")}.</p></div>`;

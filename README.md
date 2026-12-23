@@ -103,6 +103,24 @@ lama tetap ada di berkas soal tetapi tidak dipakai. Bahasa Inggris tidak berubah
   dihitung 2 tugas. Dijadwalkan lebih dulu, tetapi selama materi TKA masih ada paling banyak separuh waktu hari itu;
   bila tidak muat, ringkasan memberi perkiraan selesai dan menit yang dibutuhkan.
 
+## Tugas ekstra & Pos Tes Penguatan dari orang tua (23 Des 2026)
+
+- **➕ Tugas ekstra** (mode ketiga di kartu Tabungan belajar, PIN orang tua di HP anak, berlaku 10 menit): pilih Ekstra
+  Matematika / B. Indonesia / B. Inggris, ketuk tanggal (0→1→2→3→0 level). Boleh di hari libur; tidak di hari tes, rehat,
+  hari TKA. `S.ekstraPilihan[tgl] = { mtk, bin, big, t }`. Di `buatRencana` diambil dari antrean pelajaran itu **di atas**
+  jatah harian (tugas harian tetap); antrean habis → tugas "ulangi materi yang lemah" (`ulang` + `pl`). Butir ekstra
+  ditandai `ek: 1` oleh `tandaiEkstra` (n unit terakhir per pelajaran, juga sesudah `susunTugasHari`); level yang lulus
+  sebagai tugas ekstra dicatat `ek: 1` di `S.log`.
+- **💪 Pos Tes Penguatan** (Rencana → Kalender belajar → ketuk tanggal → pilih pelajaran; PIN): 15 soal · 40 menit dari
+  `fokusKhusus(pl)` (kesulitan.js: titik lemah, soal salah, akurasi rendah), dipilih saat anak mulai. `S.tesKhusus[tgl] =
+  { pl, t }` (`hapus: 1` = batal); id tes `khusus-<tgl>` diselesaikan `cariTes` → `tesKhusus`; hasil di `S.posTes` + `pl`,
+  `misi`. Tanpa piala, tanpa Sesi tambahan/tes ulang, tidak masuk `aturTes`. Terlewat → bisa dikerjakan dari kartu Jadwal
+  tes sampai 7 hari.
+- Sinkron: kedua data digabung **per tanggal** (`t` terbaru menang). Dasbor Ortu: "👨‍👩‍👧 Tugas dari orang tua" dan tanda
+  ➕/💪 di catatan 14 hari (`rencanaCatatan[tgl].e = [jumlah, selesai]`, `.k = [pl, nilai|-1]`), Aktivitas terakhir
+  memuat hasil semua tes, kartu 💪 Pos Tes Penguatan di Pos Tes. "Di mana anak kesulitan" diberi kotak **Cara membaca**
+  (arti akurasi, warna batang merah < 60% / kuning 60–74% / hijau ≥ 75%, label) dan **Artinya/Saran** per baris.
+
 ## Panduan (15 Okt 2026)
 
 - Tombol **📘 Panduan** di kepala halaman (semua layar berkepala, tanpa PIN) dan kartu di layar sambutan membuka

@@ -390,7 +390,7 @@ function selesaiLevel() {
   const pertama = lulus && d.lv < L, naikBintang = bintang > d.bin[L - 1];
   if (naikBintang) d.bin[L - 1] = bintang; if (pertama) d.lv = L;
   const bonus = lulus ? (pertama ? 20 + L * 5 : 5) : 0; S.koin += bonus;
-  S.log.push({ t: Date.now(), m: id, L, b: benar, n, lulus, dt: M.detik || 0, s: M.salahTotal || 0, k: M.dijawab || 0 }); if (S.log.length > 600) S.log.splice(0, S.log.length - 600);
+  S.log.push({ t: Date.now(), m: id, L, b: benar, n, lulus, dt: M.detik || 0, s: M.salahTotal || 0, k: M.dijawab || 0, ...(lulus && pertama && levelEkstraHariIni(id, L) ? { ek: 1 } : {}) }); if (S.log.length > 600) S.log.splice(0, S.log.length - 600);
   if (pertama && L === 10 && !S.piala["misi-" + id]) { S.piala["misi-" + id] = hariIni(); antrean.push(["perunggu", cariMisi(id).ikon, "Piala Misi!", `Kamu menaklukkan semua level <b>${cariMisi(id).judul}</b>. Piala kecil ini milikmu!`]); }
   if (bintangMisi(id) === 30 && !S.piala["emas-" + id]) { S.piala["emas-" + id] = hariIni(); antrean.push(["emas", cariMisi(id).ikon, "Piala Emas!", `Sempurna! 30 bintang di <b>${cariMisi(id).judul}</b>. Pialamu berubah menjadi emas!`]); }
   const pos = POS.find(p => p.id === cariMisi(id).pos);

@@ -63,6 +63,22 @@ function titikLemah(maks = 6) {
     .filter(a => (a.jaw >= 5 && a.acc < 0.7) || a.gagal >= 2)
     .sort((p, q) => q.skor - p.skor).slice(0, maks);
 }
+/* Materi Pos Tes Penguatan (23 Des 2026) untuk satu pelajaran, paling banyak `maks` misi:
+   (1) misi & level yang paling menyulitkan (titikLemah, bobot 2), (2) misi dengan soal salah terbanyak di S.salah,
+   (3) bila masih kurang dari 2: misi yang sudah dimulai dengan akurasi terendah (di bawah 85%) pada level yang sudah lulus,
+   (4) bila belum ada data sama sekali: misi pertama yang belum selesai pada level berikutnya. */
+function fokusKhusus(pl, maks = 5) {
+  const hasil = [], tambah = (m, L, w) => { const x = cariMisi(m);
+    if (hasil.length >= maks || !x || x.pulau !== pl || hasil.some(f => f.m === m)) return; hasil.push({ m, L: Math.max(1, Math.min(10, +L || 1)), w }); };
+  titikLemah(60).forEach(a => tambah(a.m, a.L, 2));
+  const salah = {}; (S.salah || []).forEach(e => { if (e.L >= 1 && e.L <= 10) { const a = (salah[e.m] ||= { n: 0, L: e.L }); a.n++; a.L = e.L; } });
+  Object.entries(salah).sort((p, q) => q[1].n - p[1].n).forEach(([m, a]) => tambah(m, a.L, 1));
+  if (hasil.length < 2) { const acc = id => dataMisi(id).benar / dataMisi(id).total;
+    MISI.filter(m => m.pulau === pl && dataMisi(m.id).total >= 5 && acc(m.id) < 0.85).sort((a, b) => acc(a.id) - acc(b.id)).forEach(m => tambah(m.id, Math.max(1, dataMisi(m.id).lv), 1)); }
+  if (!hasil.length) { const m = MISI.find(x => x.pulau === pl && !misiSelesai(x.id)) || MISI.find(x => x.pulau === pl);
+    tambah(m.id, Math.min(10, dataMisi(m.id).lv + 1), 1); }
+  return hasil;
+}
 /* Pos/jurus dari 3 hasil terakhir tiap Pos Tes & Simulasi TKA, per pulau, dari yang terlemah */
 function posTesPerPos() {
   const agg = {};
@@ -87,21 +103,42 @@ function htmlKesulitanOrtu() {
   const batang = pr => `<div class="batang ks-batang ${pr < 0.6 ? "rendah" : pr < 0.75 ? "sedang" : ""}"><i style="width:${Math.round(pr * 100)}%"></i></div>`;
   const itemLemah = a => { const m = cariMisi(a.m), t = TINGKAT[a.L], k = `l-${a.m}-${a.L}`;
     const contoh = salah.filter(e => e.m === a.m).sort((p, q) => (q.L === a.L) - (p.L === a.L) || q.t - p.t);
-    const status = a.nyangkut ? '<b class="ks-tanda nyangkut">masih tersangkut</b>' : a.gagal && a.L <= dataMisi(a.m).lv ? '<b class="ks-tanda pulih">sudah lulus</b>' : "";
+    const pulih = !a.nyangkut && a.gagal && a.L <= dataMisi(a.m).lv;
+    const status = a.nyangkut ? '<b class="ks-tanda nyangkut">🔴 masih tersangkut</b>' : pulih ? '<b class="ks-tanda pulih">🟢 sudah lulus</b>' : "";
+    // Penjelasan dengan kalimat biasa untuk orang tua (23 Des 2026)
+    const pr = a.acc !== null ? Math.round(a.acc * 100) : null;
+    const artinya = [pr !== null ? `Dari ${a.jaw} jawaban di level ini, <b>${a.jaw - a.sal} benar</b> dan ${a.sal} salah (${pr}% benar)${pr < 60 ? " — lebih banyak salah dari yang diharapkan." : pr < 75 ? " — hampir, tetapi belum mantap." : "."}` : "",
+      a.gagal ? `Level ini sudah <b>${a.coba}× dikerjakan</b>, ${a.gagal}× belum lulus (kesalahannya melebihi batas yang diizinkan).` : "",
+      a.nyangkut ? "Anak <b>belum bisa lanjut</b> ke level berikutnya sebelum level ini lulus." : pulih ? "Kabar baik: level ini <b>akhirnya lulus</b>. Tetap dipantau karena sempat sulit." : ""].filter(Boolean).join(" ");
+    const saran = a.nyangkut ? "Dampingi saat mengerjakan: bacakan soalnya, minta anak menjelaskan caranya, lalu lihat pembahasan soal yang salah di bawah. Bila perlu, jadwalkan 💪 Pos Tes Penguatan di Rencana."
+      : pulih ? "Cukup diulang sesekali (mis. Tantangan Harian) supaya tidak lupa." : "Minta anak mengulang level ini sampai bintangnya bertambah; lihat soal yang salah di bawah untuk tahu bagian yang keliru.";
     return `<details class="ks-item" data-ks="${k}"${buka(k)}><summary><span class="ks-judul"><span>${m.ikon} <b>${m.judul}</b> · Level ${a.L}</span><span class="lencana ${t[1]}">${t[0]}</span></span>
         <span class="ks-ket">${a.acc !== null ? `akurasi <b>${Math.round(a.acc * 100)}%</b> (${a.jaw - a.sal}/${a.jaw} jawaban)` : `${a.coba}× dicoba`}${a.gagal ? ` · <b>${a.gagal}× belum lulus</b>` : ""} ${status}</span>
         ${a.acc !== null ? batang(a.acc) : ""}</summary>
-      <div class="ks-isi">${contoh.length ? `<p class="ket">Soal yang terakhir dijawab salah di misi ini:</p>${contoh.map(htmlSoalSalah).join("")}`
+      <div class="ks-isi"><div class="ks-arti"><p><b>Artinya:</b> ${artinya}</p><p><b>Saran:</b> ${saran}</p></div>${contoh.length ? `<p class="ket">Soal yang terakhir dijawab salah di misi ini:</p>${contoh.map(htmlSoalSalah).join("")}`
         : '<p class="ket">Belum ada contoh soal salah yang tersimpan untuk misi ini (contoh mulai dicatat sejak 18 Oktober 2026).</p>'}
         <div class="ks-aksi"><button type="button" class="tbl tbl-biru tbl-kecil" data-ks-materi="${a.m}">📚 Lihat contoh soal &amp; coba level ini</button></div></div></details>`; };
   const tabelPos = pos.map(({ p, baris }) => `<tr class="kelompok"><td colspan="3">${p.ikon} ${p.judul}</td></tr>` + baris.map(x =>
     `<tr><td>${namaPosTes(x.pid)}${x.pr < 0.6 ? ' <b class="ks-tanda nyangkut">perlu diperkuat</b>' : ""}</td><td class="batang-sel">${batang(x.pr)}</td><td class="angka">${Math.round(x.pr * 100)}%<small class="ket" style="display:block;font-weight:600">${x.b}/${x.n}</small></td></tr>`).join("")).join("");
   return `<div class="kartu ks-kartu"><h3>🔍 Di mana anak kesulitan</h3>
-    <p class="ket" style="margin:4px 0 10px">Disusun dari riwayat level dan Pos Tes. Buka satu baris untuk melihat soal yang dijawab salah, jawaban anak, kunci, dan pembahasannya.</p>
+    <p class="ket" style="margin:4px 0 10px">Disusun otomatis dari semua latihan level dan Pos Tes anak. Ketuk satu baris untuk membaca artinya, saran pendampingan, dan soal yang dijawab salah (jawaban anak, kunci, pembahasan).</p>
+    <details class="ks-panduan" data-ks="panduan"${ksBuka.has("panduan") || !ksBuka.has("panduan-tutup") ? " open" : ""}><summary>📖 Cara membaca halaman ini</summary>
+      <ul>
+        <li><b>Akurasi</b> = persen jawaban yang benar di level itu, dari seluruh jawaban yang pernah diberikan. Contoh: 12 benar dari 20 jawaban = 60%.</li>
+        <li><b>Belum lulus</b> = anak menyelesaikan level, tetapi salahnya melebihi batas yang diizinkan (diatur di Pengaturan), sehingga harus mengulang.</li>
+        <li>Sebuah level masuk daftar bila <b>akurasinya di bawah 70%</b> (paling sedikit 5 jawaban) atau <b>2× atau lebih belum lulus</b>. Urutan: yang paling perlu dibantu di atas.</li>
+        <li><b>Warna batang</b> menunjukkan akurasi:
+          <span class="ks-legenda"><span><i class="rendah"></i><b>Merah</b> di bawah 60%: lebih banyak salah, anak belum paham caranya → perlu didampingi.</span>
+          <span><i class="sedang"></i><b>Kuning</b> 60–74%: sebagian sudah paham, masih sering keliru → perlu latihan lagi.</span>
+          <span><i></i><b>Hijau</b> 75% ke atas: sudah cukup baik → tetap dipantau.</span></span></li>
+        <li><b class="ks-tanda nyangkut">🔴 masih tersangkut</b> = level ini belum lulus, jadi anak belum bisa lanjut. <b class="ks-tanda pulih">🟢 sudah lulus</b> = level ini dulu sulit tetapi sekarang sudah lulus.</li>
+        <li>Label berwarna di kanan (mis. <span class="lencana k3">Sedang</span>) = tingkat kesulitan level itu, dari Sangat Mudah (Level 1) sampai paling sulit (Level 10). Bukan nilai anak.</li>
+        <li>Tabel <b>Pos Tes</b>: persen benar per bagian materi dari 3 tes terakhir. <b class="ks-tanda nyangkut">perlu diperkuat</b> = di bawah 60%.</li>
+      </ul></details>
     <h4 class="ks-sub">Misi &amp; level yang paling sulit</h4>
     ${lemah.length ? lemah.map(itemLemah).join("") : `<p class="ket">${(S.log || []).length ? "👍 Belum ada misi yang menyulitkan: akurasi tiap level 70% ke atas dan tidak ada level yang berkali-kali belum lulus." : "Belum ada level yang dikerjakan."}</p>`}
     <h4 class="ks-sub">Pos/jurus di Pos Tes &amp; Simulasi TKA</h4>
-    ${tabelPos ? `<p class="ket" style="margin:0 0 6px">Persen benar per pos/jurus dari 3 hasil terakhir tiap tes, dari yang terlemah.</p><div style="overflow-x:auto"><table class="tabel-laporan"><thead><tr><th>Pos/jurus</th><th></th><th>Benar</th></tr></thead><tbody>${tabelPos}</tbody></table></div>`
+    ${tabelPos ? `<p class="ket" style="margin:0 0 6px">Persen benar per pos/jurus dari 3 hasil terakhir tiap tes (termasuk Pos Tes Penguatan), dari yang terlemah. Warna batang sama seperti di atas: merah &lt; 60%, kuning 60–74%, hijau ≥ 75%. Angka kecil = benar/jumlah soal.</p><div style="overflow-x:auto"><table class="tabel-laporan"><thead><tr><th>Pos/jurus</th><th></th><th>Benar</th></tr></thead><tbody>${tabelPos}</tbody></table></div>`
       : '<p class="ket">Belum ada Pos Tes atau Simulasi TKA yang dikerjakan.</p>'}
     <details class="ks-item ks-semua" data-ks="semua"${buka("semua")}><summary><span class="ks-judul"><b>❌ Soal yang terakhir dijawab salah</b><span class="ket">${salah.length} soal</span></span></summary>
       <div class="ks-isi">${salah.length ? salah.slice(-10).reverse().map(htmlSoalSalah).join("") + (salah.length > 10 ? `<p class="ket">Ditampilkan 10 terbaru. Contoh lain ada di baris misi di atas.</p>` : "")
@@ -109,6 +146,8 @@ function htmlKesulitanOrtu() {
 }
 function pasangKesulitanOrtu(el) {
   const k = el.querySelector(".ks-kartu"); if (!k) return;
-  k.addEventListener("toggle", e => { const d = e.target; if (d.dataset?.ks) d.open ? ksBuka.add(d.dataset.ks) : ksBuka.delete(d.dataset.ks); }, true);
+  k.addEventListener("toggle", e => { const d = e.target; if (!d.dataset?.ks) return;
+    if (d.dataset.ks === "panduan") { d.open ? ksBuka.delete("panduan-tutup") : ksBuka.add("panduan-tutup"); return; }   // panduan bawaannya terbuka
+    d.open ? ksBuka.add(d.dataset.ks) : ksBuka.delete(d.dataset.ks); }, true);
   k.addEventListener("click", e => { const b = e.target.closest("[data-ks-materi]"); if (!b) return; bunyi.klik(); tabOrtu = "materi"; bukaMisi = b.dataset.ksMateri; izinOrtu = true; tampil("ortu"); });
 }

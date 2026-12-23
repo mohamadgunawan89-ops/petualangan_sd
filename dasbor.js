@@ -116,11 +116,16 @@ function obAktivitas() {
     const [judul, hasil] = x.j === "sub" ? [`🎧 Sub level ${x.n + 1}${nmSub(x, m) ? ` · ${nmSub(x, m)}` : ""}`, `${x.p >= ING_LULUS_SUB ? "✅ tuntas" : "belum tuntas"} · ${x.b}/${ING_SOAL_SUB} benar (${x.p}%)`]
       : x.j === "baca" ? ["🎤 Baca &amp; Koreksi", `${x.p >= bacaMin() ? "✅" : "🟡"} ${x.p}% kata terbaca tepat`] : ["🎧 Dengarkan teks", "✅ seluruh teks didengarkan"];
     return `<li><span class="ket">${jamTgl(x.t)}</span><span>${m.ikon} ${m.judul} · <b>${judul}</b></span><span class="ket">${hasil}</span></li>`; };
-  const li = [...S.log.slice(-8), ...(S.logIng || []).slice(-8).map(x => ({ ...x, ing: 1 }))].sort((p, q) => q.t - p.t).slice(0, 8).map(x => { if (x.ing) return barisIng(x); const m = cariMisi(x.m); if (!m) return "";
+  /* Hasil Pos Tes, Simulasi TKA, dan Pos Tes Penguatan ikut tampil (23 Des 2026) */
+  const barisTes = x => { const t = cariTes(x.tid); if (!t) return "";
+    const ikon = t.khusus ? "💪" : t.tka ? "🎯" : "📝", rinci = t.khusus && x.misi ? Object.entries(x.misi).filter(([m]) => cariMisi(m)).map(([m, [b, n]]) => `${cariMisi(m).judul} ${b}/${n}`).join(" · ") : "";
+    return `<li><span class="ket">${jamTgl(x.t)}</span><span>${ikon} <b>${judulTes(t)}</b> · ${cariPulau(t.pulau).judul}${t.khusus ? ' <b class="rc-ek">dari orang tua</b>' : ""}</span><span class="ket">nilai <b>${x.nilai}</b> · ${x.b}/${x.n} benar · ⏱️ ${lamaTeks(x.dt)}${rinci ? ` · ${rinci}` : ""}</span></li>`; };
+  const tes = Object.entries(S.posTes || {}).flatMap(([tid, rw]) => rw.slice(-8).map(x => ({ ...x, tid, tes: 1 })));
+  const li = [...S.log.slice(-12), ...(S.logIng || []).slice(-12).map(x => ({ ...x, ing: 1 })), ...tes].sort((p, q) => q.t - p.t).slice(0, 12).map(x => { if (x.tes) return barisTes(x); if (x.ing) return barisIng(x); const m = cariMisi(x.m); if (!m) return "";
     const hasil = x.lulus === undefined ? `${x.b} benar` : x.lulus ? `✅ lulus · ${x.b}/${x.n} benar langsung` : "belum lulus";
     const lama = (x.s !== undefined ? ` · ❌ ${x.s}× salah` : "") + (x.dt ? ` · ⏱️ ${lamaTeks(x.dt)}` : "");
-    return `<li><span class="ket">${jamTgl(x.t)}</span><span>${m.ikon} ${m.judul} · <b>Level ${x.L}</b></span><span class="ket">${hasil}${lama}</span></li>`; }).join("");
-  return li ? `<ul class="daftar-aktivitas">${li}</ul>` : '<p class="ket" style="margin:0">Belum ada level yang diselesaikan.</p>';
+    return `<li><span class="ket">${jamTgl(x.t)}</span><span>${m.ikon} ${m.judul} · <b>Level ${x.L}</b>${x.ek ? ' <b class="rc-ek">➕ tugas ekstra</b>' : ""}</span><span class="ket">${hasil}${lama}</span></li>`; }).join("");
+  return li ? `<p class="ket" style="margin:0 0 8px">12 kegiatan terbaru: level, Dengar &amp; Baca, Pos Tes, Simulasi TKA, dan Pos Tes Penguatan. <b class="rc-ek">➕ tugas ekstra</b> = level yang dikerjakan sebagai tugas ekstra dari orang tua.</p><ul class="daftar-aktivitas">${li}</ul>` : '<p class="ket" style="margin:0">Belum ada level yang diselesaikan.</p>';
 }
 function obKaki() {
   return S.sinkron?.kode ? `☁️ Data tersimpan online (Kode Anak <b>${kodeTampil(S.sinkron.kode)}</b>)${S.sinkron.terakhir ? `, diperbarui ${jamPendek(S.sinkron.terakhir)}` : ""}${S.sinkron.tertunda ? " · ada perubahan yang belum terkirim" : ""}.`
