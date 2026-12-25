@@ -128,6 +128,19 @@ ini, tanggal tugas terakhir tiap pelajaran; Matematika/B. Indonesia: level yang 
 Bahasa Inggris: `r.ing.selesai` (merata sampai target) dan `r.ing.perkiraan` (jatah penuh). Pembanding tanpa tugas ekstra &
 percepatan mulai hari ini → "menghemat N level". Asumsi: anak tepat sesuai target harian.
 
+## Target vs kemajuan nyata berbasis catatan harian (26 Des 2026)
+
+Dulu: Target = kemajuan sampai awal hari ini (dari titik awal `S.rencanaAwal` + potret `rencanaHari.awal`) + tugas hari ini;
+beberapa kali bergeser karena potret itu harus sama di semua perangkat. Kini (`rencana.js`, sesudah `catatHarian`):
+- `S.rencanaCatatan[tgl]` menyimpan juga `l` (butir level/sub level daftar hari itu), `tk`/`ig` = `[target, selesai, baru]`
+  (level TKA; tugas B. Inggris, sub level = 2) dan `d` (butir selesai). `hitungHari(tgl, l)` menghitung dari `S.log`/`S.logIng`
+  (lulus sampai akhir hari itu; "baru" = pertama kali lulus hari itu, termasuk di luar daftar); hari ini juga dari keadaan level.
+- `gabungCatatan` (dipakai juga di `gabungKemajuan`): angka selesai/baru diambil yang terbesar, tidak bisa mundur.
+  `perbaruiCatatanLalu` menghitung ulang 7 hari terakhir dari riwayat yang baru tiba lewat sinkron. Disimpan 400 hari.
+- `rekapTarget()` = jumlah sejak catatan pertama bertanda `l` (Nyata per hari = maks(selesai, baru)); hari belajar tanpa
+  catatan = target rata-rata, 0 selesai. `kartuTarget` memberi label keadaan hari ini (`kurangTeks` untuk sub level).
+- `statusJadwal` (titik awal) tetap untuk status jadwal di Beranda/Tabungan/laporan.
+
 ## Strategi rencana "Utamakan TKA" (25 Des 2026)
 
 `S.atur.strategi` = `"seimbang"` (bawaan) | `"tka"` (Pengaturan → Strategi rencana; ikut `aturRencana()` sehingga daftar hari

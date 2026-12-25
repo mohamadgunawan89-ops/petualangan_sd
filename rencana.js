@@ -330,10 +330,70 @@ function catatHarian(r) {
      walau daftar tugas hari ini di sana disusun ulang atau nomor misinya berbeda (22 Nov 2026) */
   if (S.remediBeres !== th.tgl && th.tugas.some((t, i) => t.jenis === "remedi" && st[i].beres)) { S.remediBeres = th.tgl; simpanData(); }
   const lama = (S.rencanaCatatan || {})[th.tgl];
-  if (!lama || JSON.stringify(lama) !== JSON.stringify(c)) {
-    S.rencanaCatatan = Object.fromEntries(Object.entries({ ...(S.rencanaCatatan || {}), [th.tgl]: c }).sort().slice(-60)); simpanData();
+  // Butir level/sub level hari ini + hitungan per kelompok (catatan berbasis kejadian, 26 Des 2026)
+  const l = butirHari(th.tugas);
+  if (l.length) { c.l = l; const z = hitungHari(th.tgl, l);
+    th.tugas.forEach((t, i) => { const pl = (t.jenis === "level" || t.jenis === "sub") && cariMisi(t.m) && cariMisi(t.m).pulau; if (!pl) return;
+      const g = pl === "big" ? "ig" : "tk", f = t.jenis === "sub" ? 2 : 1; z["s" + g] = (z["s" + g] || 0) + st[i].sel * f; z.sd = (z.sd || 0) + st[i].sel; });
+    // selesai = yang terbesar dari riwayat lulus dan keadaan level sekarang (keduanya tidak bisa mundur)
+    c.tk = [z.tk[0], Math.max(z.tk[1], z.stk || 0), z.tk[2]]; c.ig = [z.ig[0], Math.max(z.ig[1], z.sig || 0), z.ig[2]]; c.d = Math.max(z.d, z.sd || 0); }
+  const g0 = lama ? gabungCatatan(lama, c) : c;
+  if (!lama || JSON.stringify(lama) !== JSON.stringify(g0)) {
+    S.rencanaCatatan = Object.fromEntries(Object.entries({ ...(S.rencanaCatatan || {}), [th.tgl]: g0 }).sort().slice(-CATATAN_HARI)); simpanData();
   }
+  perbaruiCatatanLalu(th.tgl);
   return { th, st, n: c.t, sel: c.s };
+}
+/* ---------- Catatan harian berbasis kejadian (26 Des 2026) ----------
+   Target vs kemajuan nyata dulu dihitung dari "titik awal" (potret banyak level lulus pada satu tanggal) + daftar hari ini;
+   potret itu harus sama di semua perangkat dan beberapa kali bergeser. Kini setiap tanggal menyimpan:
+     l  = butir level/sub level di daftar tugas hari itu: [misi, dari, sampai] atau [misi, dari, sampai, 1] (sub level)
+     tk = [target, selesai, baru] Matematika & B. Indonesia (level); ig = sama untuk B. Inggris (tugas; sub level = 2)
+     d  = banyak butir daftar yang selesai (untuk kolom "selesai" bersama tugas lain)
+   "selesai" = butir daftar yang lulus sampai akhir hari itu menurut riwayat lulus (S.log / S.logIng), atau menurut keadaan
+   level saat hari itu; "baru" = semua level/sub level yang pertama kali lulus pada hari itu (termasuk di luar daftar).
+   Angka hanya boleh naik (gabungCatatan memakai yang terbesar), dan hari-hari lalu dihitung ulang dari riwayat bila anak
+   menyelesaikan tugas sesudah aplikasi terakhir dibuka. Target vs kemajuan nyata = jumlah catatan ini sejak catatan
+   pertama: tanpa titik awal, sama di semua perangkat. */
+const CATATAN_HARI = 400;
+const butirHari = tugas => tugas.filter(t => (t.jenis === "level" || t.jenis === "sub") && cariMisi(t.m)).map(t => (t.jenis === "sub" ? [t.m, t.dari, t.sampai, 1] : [t.m, t.dari, t.sampai]));
+function hitungHari(tgl, l) {
+  const tg = x => hariIni(new Date(x.t)), lv = new Set(), misiLulus = new Set(), sub = new Set(), lvDulu = new Set(), subDulu = new Set(), z = { tk: [0, 0, 0], ig: [0, 0, 0], d: 0 };
+  S.log.forEach(x => { if (!x.lulus || tg(x) > tgl) return; const k = x.m + "|" + x.L; lv.add(k); misiLulus.add(x.m); if (tg(x) < tgl) lvDulu.add(k); });
+  (S.logIng || []).forEach(x => { if (x.j !== "sub" || !(x.p >= ING_LULUS_SUB) || tg(x) > tgl) return; const k = x.m + "|" + x.n; sub.add(k); if (tg(x) < tgl) subDulu.add(k); });
+  for (const [m, a, b, s] of l) { const ms = cariMisi(m); if (!ms) continue; const g = ms.pulau === "big" ? z.ig : z.tk, f = s ? 2 : 1;
+    for (let i = a; i <= b; i++) { g[0] += f; if (s ? sub.has(m + "|" + i) || misiLulus.has(m) : lv.has(m + "|" + i)) { g[1] += f; z.d++; } } }
+  lv.forEach(k => { if (lvDulu.has(k)) return; const ms = cariMisi(k.slice(0, k.lastIndexOf("|"))); if (ms) (ms.pulau === "big" ? z.ig : z.tk)[2]++; });
+  sub.forEach(k => { if (!subDulu.has(k) && cariMisi(k.slice(0, k.lastIndexOf("|")))) z.ig[2] += 2; });
+  return z;
+}
+/* Menggabungkan dua catatan tanggal yang sama: target dari catatan yang dipilih (lebih banyak selesai), angka selesai/baru terbesar */
+function gabungCatatan(x, y) {
+  const p = (y.s > x.s || (y.s === x.s && y.t > x.t)) ? y : x, q = p === x ? y : x, g = { ...p };
+  if (!g.l && q.l) g.l = q.l;
+  for (const k of ["tk", "ig"]) if (p[k] || q[k]) { const a = p[k] || q[k], b = q[k] || a; g[k] = [a[0], Math.max(a[1], b[1]), Math.max(a[2], b[2])]; }
+  if (p.d !== undefined || q.d !== undefined) g.d = Math.max(p.d || 0, q.d || 0);
+  return g;
+}
+/* Hari-hari lalu (7 hari) dihitung ulang dari riwayat lulus yang mungkin baru tiba lewat sinkron */
+function perbaruiCatatanLalu(kini) {
+  const cat = S.rencanaCatatan || {}; let ubah = false;
+  for (let k = 1; k <= 7; k++) { const tg = tambahHari(kini, -k), c = cat[tg]; if (!c || !c.l) continue;
+    const z = hitungHari(tg, c.l), b = gabungCatatan(c, { ...c, tk: z.tk, ig: z.ig, d: z.d });
+    b.s = Math.max(c.s, Math.min(c.t, c.s + (b.d - (c.d || 0))));   // kolom "selesai" bersama tugas lain ikut naik
+    if (JSON.stringify(b) !== JSON.stringify(c)) { cat[tg] = b; ubah = true; } }
+  if (ubah) { S.rencanaCatatan = { ...cat }; simpanData(); }
+}
+/* Target vs kemajuan nyata dari catatan harian. Hari belajar tanpa catatan sama sekali (aplikasi tidak dibuka di perangkat
+   mana pun) dihitung dengan target rata-rata dan 0 selesai, supaya hari yang terlewat tetap terlihat. */
+function rekapTarget() {
+  const cat = S.rencanaCatatan || {}, kini = hariIni(), a = aturRencana(), tgl = Object.keys(cat).filter(k => cat[k].l && k <= kini).sort();
+  const z = { mulai: tgl[0] || kini, tk: [0, 0], ig: [0, 0], kosong: 0, hari: tgl.length, kini: cat[kini] || null };
+  tgl.forEach(k => { const c = cat[k]; for (const g of ["tk", "ig"]) if (c[g]) { z[g][0] += c[g][0]; z[g][1] += Math.max(c[g][1], c[g][2]); } });
+  const libur = new Set(S.liburPilihan || []);
+  for (let t = z.mulai; t < kini; t = tambahHari(t, 1)) if (!cat[t] && a.hari.includes(hariKe(t)) && !libur.has(t) && !(S.tka && t >= tambahHari(S.tka, -1) && t <= S.tka)) z.kosong++;
+  if (z.kosong && tgl.length) for (const g of ["tk", "ig"]) z[g][0] += Math.round(z[g][0] / tgl.length * z.kosong);
+  return z;
 }
 /* Level yang BARU lulus hari ini (belum pernah lulus sebelum hari ini menurut riwayat) — ikut tersinkron lewat S.log */
 function lulusBaruHariIni() {
@@ -402,22 +462,16 @@ function tugasHariIni(r) {
   }
   return S.rencanaHari;
 }
-/* Target di Dasbor Ortu (11 Nov 2026) = kemajuan sampai awal hari ini + tugas hari ini (per mapel).
-   Contoh: nyata kemarin 64 level, tugas hari ini 2 level → target 66. Bahasa Inggris dalam "tugas" (sub level = 2).
+/* Target vs kemajuan nyata (26 Des 2026): batang = jumlah catatan harian sejak catatan pertama (rekapTarget); label = keadaan
+   hari ini (target hari ini vs yang dikerjakan hari ini). Bahasa Inggris dalam "tugas" (sub level = 2).
    Status "lebih cepat/tertinggal" sejak titik awal (statusJadwal) tetap dipakai untuk Tabungan belajar & laporan. */
-function targetHariIni(r, x, k) {
-  const th = tugasHariIni(r); let n = 0, sel = 0, sisaLv = 0, sisaSub = 0;
-  th.tugas.forEach(t => { if (t.jenis !== "level" && t.jenis !== "sub") return;
-    const pl = cariMisi(t.m).pulau; if ((k === "tka") !== PULAU_TKA.includes(pl) || (k === "ing" && pl !== "big")) return;
-    const st = statusTugas(t), f = t.jenis === "sub" ? 2 : 1; n += st.n * f; sel += st.sel * f;
-    if (t.jenis === "sub") sisaSub += st.n - st.sel; else sisaLv += st.n - st.sel; });
-  const awalHari = th.awal && th.awal.tka !== undefined ? (k === "tka" ? th.awal.tka - S.rencanaAwal.sudah : S.rencanaAwalIng.sisa - th.awal.ing) : null;
-  // Pengaman: kemajuan sebelum hari ini tidak boleh melebihi (nyata − level TKA yang baru lulus hari ini menurut riwayat)
-  const dariLog = k === "tka" ? x.dikerjakan - lulusBaruHariIni().filter(y => PULAU_TKA.includes(cariMisi(y.m).pulau)).length : Infinity;
-  const sebelum = Math.max(0, Math.min(x.dikerjakan, dariLog, awalHari !== null ? awalHari : x.dikerjakan - sel));
-  const harap = sebelum + n, selisih = x.dikerjakan - harap, sat = k === "tka" ? "level" : "tugas";
-  return { ...x, harap, selisih, kls: selisih > 0 ? "cepat" : selisih === 0 ? "pas" : "kejar",
-    teks: selisih > 0 ? `🚀 Lebih ${selisih} ${sat} dari target` : selisih === 0 ? (n ? "✅ Target hari ini tercapai" : "👍 Sesuai jadwal") : `⏳ Hari ini kurang ${kurangTeks(-selisih, sat, sisaLv, sisaSub)}` };
+function kartuTarget(rk, r, k) {
+  const g = k === "tka" ? "tk" : "ig", c = rk.kini && rk.kini[g], sat = k === "tka" ? "level" : "tugas";
+  const T = c ? c[0] : 0, N = c ? Math.max(c[1], c[2]) : 0, selisih = N - T; let sisaLv = 0, sisaSub = 0;
+  tugasHariIni(r).tugas.forEach(t => { if ((t.jenis !== "level" && t.jenis !== "sub") || !cariMisi(t.m)) return;
+    if ((cariMisi(t.m).pulau === "big") !== (k === "ing")) return; const st = statusTugas(t); if (t.jenis === "sub") sisaSub += st.n - st.sel; else sisaLv += st.n - st.sel; });
+  return { T: rk[g][0], N: rk[g][1], hariT: T, hariN: N, sat, kls: selisih > 0 ? "cepat" : selisih === 0 ? "pas" : "kejar",
+    teks: selisih > 0 ? `🚀 Hari ini lebih ${selisih} ${sat}` : selisih === 0 ? (T ? "✅ Target hari ini tercapai" : "👍 Hari ini tanpa target") : `⏳ Hari ini kurang ${kurangTeks(-selisih, sat, sisaLv, sisaSub)}` };
 }
 /* "Kurang …" dalam butir yang sama dengan halaman Rencana (25 Des 2026): sub level Dengar & Baca disebut sebagai sub level,
    dengan padanannya dalam tugas (1 sub level = 2 tugas). Bila tidak cocok dengan sisa tugas hari ini, tetap dalam tugas/level. */
@@ -811,7 +865,7 @@ function htmlRencanaOrtu() {
   const r = buatRencana();
   if (r.status !== "ok") return `<div class="kartu"><h3>📅 Target vs kemajuan nyata</h3><p class="ket" style="margin:6px 0 0">${r.status === "tanpa" ? "Belum ada rencana. Isi <b>tanggal TKA</b> atau <b>target Bahasa Inggris</b> di tab Pengaturan, lalu target harian anak dibuat otomatis." : "Tidak ada rencana aktif (tanggal TKA sudah lewat)."}</p></div>`;
   const { n, sel } = catatHarian(r), a = aturRencana(), sj0 = r.tka ? statusJadwal(r) : null, si0 = statusIng(r);
-  const sj = sj0 && targetHariIni(r, sj0, "tka"), si = si0 && targetHariIni(r, si0, "ing");
+  const rk = rekapTarget(), sj = sj0 && kartuTarget(rk, r, "tka"), si = si0 && kartuTarget(rk, r, "ing");
   // 14 hari terakhir (sampai hari ini)
   const cat = S.rencanaCatatan || {}, baris = [];
   for (let k = 13; k >= 0; k--) {
@@ -832,11 +886,11 @@ function htmlRencanaOrtu() {
     <div class="rc-ortu-ringkas">
       ${r.tka ? `<div><b>H-${selisihHari(hariIni(), r.tka)}</b>menuju TKA</div><div><b>${kesiapan(r)}%</b>siap TKA</div>` : ""}
       <div><b>${n ? `${sel}/${n}` : "–"}</b>target hari ini</div>${pctHari !== null ? `<div><b>${pctHari}%</b>hari target tercapai (14 hari)</div>` : ""}</div>
-    ${r.tka ? `${batangBanding(`📘 Matematika &amp; Bahasa Indonesia · sejak ${tglRingkas(sj.sejak)} <span class="rc-chip-kecil ${sj.kls}">${sj.teks}</span>`, sj.harap, sj.dikerjakan, "level")}
-      <p class="ket" style="margin:4px 0 10px">Target ${r.target} level per hari belajar · materi selesai sekitar <b>${r.selesaiMateri ? tglIndo(r.selesaiMateri) : "–"}</b> · simulasi TKA tuntas ${PULAU_TKA.reduce((s, pl) => s + paketTKA(pl).filter(x => terbaikTes(x.id) >= TES_TUNTAS).length, 0)}/${PAKET_TKA * 2}${cepatPilihan().length ? ` · 🚀 ${cepatPilihan().length} hari cepat dipilih anak` : ""}.</p>` : ""}
-    ${si ? `${batangBanding(`🌍 Bahasa Inggris · sejak ${tglRingkas(si.sejak)} <span class="rc-chip-kecil ${si.kls}">${si.teks}</span>`, si.harap, si.dikerjakan, "tugas")}
-      <p class="ket" style="margin:4px 0 10px">Target selesai <b>${tglIndo(r.ingT)}</b> (${CAKUPAN_ING.find(c => c[0] === a.ingSampai)[1].replace("&", "&amp;")})${r.ing.sisa ? " · ⚠️ belum muat dengan waktu sekarang" : r.ing.selesai ? ` · menurut jadwal selesai ${tglIndo(r.ing.selesai)}` : ""}. Sub level Dengar &amp; Baca = 2 tugas.</p>` : ""}
-    <p class="ket" style="margin:0 0 10px">🎯 Target = kemajuan sampai kemarin + tugas hari ini.${sj0 ? ` Dibanding jadwal sejak ${tglRingkas(sj0.sejak)}: ${sj0.teks.replace(/ — .*/, "")}.` : ""}</p>
+    ${r.tka ? `${batangBanding(`📘 Matematika &amp; Bahasa Indonesia · sejak ${tglRingkas(rk.mulai)} <span class="rc-chip-kecil ${sj.kls}">${sj.teks}</span>`, sj.T, sj.N, "level")}
+      <p class="ket" style="margin:4px 0 10px">Hari ini dikerjakan <b>${sj.hariN} level</b> (target ${sj.hariT}) · Target ${r.target} level per hari belajar · materi selesai sekitar <b>${r.selesaiMateri ? tglIndo(r.selesaiMateri) : "–"}</b> · simulasi TKA tuntas ${PULAU_TKA.reduce((s, pl) => s + paketTKA(pl).filter(x => terbaikTes(x.id) >= TES_TUNTAS).length, 0)}/${PAKET_TKA * 2}${cepatPilihan().length ? ` · 🚀 ${cepatPilihan().length} hari cepat dipilih anak` : ""}.</p>` : ""}
+    ${si ? `${batangBanding(`🌍 Bahasa Inggris · sejak ${tglRingkas(rk.mulai)} <span class="rc-chip-kecil ${si.kls}">${si.teks}</span>`, si.T, si.N, "tugas")}
+      <p class="ket" style="margin:4px 0 10px">Hari ini dikerjakan <b>${si.hariN} tugas</b> (target ${si.hariT}) · Target selesai <b>${tglIndo(r.ingT)}</b> (${CAKUPAN_ING.find(c => c[0] === a.ingSampai)[1].replace("&", "&amp;")})${r.ing.sisa ? " · ⚠️ belum muat dengan waktu sekarang" : r.ing.selesai ? ` · menurut jadwal selesai ${tglIndo(r.ing.selesai)}` : ""}. Sub level Dengar &amp; Baca = 2 tugas.</p>` : ""}
+    <p class="ket" style="margin:0 0 10px">🎯 Target = jumlah tugas harian sejak ${tglRingkas(rk.mulai)} (${rk.hari} hari tercatat). Nyata = yang benar-benar dikerjakan menurut riwayat lulus, termasuk level di luar daftar.${rk.kosong ? ` ${rk.kosong} hari belajar tanpa catatan (aplikasi tidak dibuka) dihitung dengan target rata-rata.` : ""}${sj0 ? ` Dibanding jadwal sejak ${tglRingkas(sj0.sejak)}: ${sj0.teks.replace(/ — .*/, "")}.` : ""}</p>
     ${(() => { const x = tesBerikut(r, 2), R = remediAktif(r.hari, r.tka, r.ingT); if (!x.length && !R.length) return "";
       return `<p class="ket" style="margin:0 0 10px">${x.length ? `📝 Tes berikutnya: ${x.map(({ h, t }) => `<b>${namaTes(t)}</b> ${HARI_SINGKAT[h.w]} ${tglRingkas(h.tgl)}${riwayatTes(t.id).length ? " (ulang)" : ""}`).join(", ")}. Hari tes akhir pekan dipilih anak (Sabtu/Minggu).` : ""}${R.map(z => ` 🔧 Sesi tambahan ${namaTes(z.t)} (nilai ${z.c.nilai}) sampai tes ulang ${tglRingkas(z.sampai)}.`).join("")}</p>`; })()}
     ${htmlEkstraOrtu(r)}

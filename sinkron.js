@@ -100,8 +100,8 @@ function gabungKemajuan(a, b) {
   if (rb > ra) { g.liburPilihan = b.liburPilihan || []; g.cepatPilihan = b.cepatPilihan || []; }
   g.waktu = { ...(g.waktu || {}), rencana: Math.max(ra, rb) };
   const ca = a.rencanaCatatan || {}, cb = b.rencanaCatatan || {};
-  g.rencanaCatatan = Object.fromEntries([...new Set([...Object.keys(ca), ...Object.keys(cb)])].sort().slice(-60).map(k => {
-    const x = ca[k], y = cb[k]; if (sah && k === rhA.tgl && x && y) return [k, sah === "a" ? x : y]; return [k, !x ? y : !y ? x : (y.s > x.s || (y.s === x.s && y.t > x.t) ? y : x)]; }));
+  g.rencanaCatatan = Object.fromEntries([...new Set([...Object.keys(ca), ...Object.keys(cb)])].sort().slice(-CATATAN_HARI).map(k => {
+    const x = ca[k], y = cb[k]; if (sah && k === rhA.tgl && x && y) return [k, sah === "a" ? x : y]; return [k, !x ? y : !y ? x : gabungCatatan(x, y)]; }));
   // Tugas ekstra & Pos Tes Penguatan dari orang tua (23 Des 2026): per tanggal, yang diubah paling akhir menang
   const perTgl = (x, y, hari) => { const batas = tambahHari(hariIni(), -hari), h = {};
     for (const src of [x || {}, y || {}]) for (const k in src) if (k >= batas && (!h[k] || (src[k].t || 0) > (h[k].t || 0))) h[k] = src[k]; return h; };
