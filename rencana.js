@@ -22,7 +22,8 @@ const aturRencana = () => { const a = S.atur || {};
     // Bahasa Inggris (12 Okt 2026): ikut rencana bila ada tanggal target selesai; hari latihannya sendiri (bawaan = hari belajar)
     ingTarget: /^\d{4}-\d{2}-\d{2}$/.test(a.ingTarget || "") ? a.ingTarget : "",
     ingHari: Array.isArray(a.ingHari) && a.ingHari.length ? a.ingHari : (Array.isArray(a.hariBelajar) && a.hariBelajar.length ? a.hariBelajar : [0, 1, 2, 3, 4, 5]),
-    ingSampai: [0, 5, 10].includes(+a.ingSampai) ? +a.ingSampai : 5 }; };   // cakupan target: Dengar & Baca saja (0), + Level 1–5, atau semua level
+    ingSampai: [0, 5, 10].includes(+a.ingSampai) ? +a.ingSampai : 5,
+    strategi: a.strategi === "tka" ? "tka" : "seimbang" }; };   // "tka" = Utamakan TKA, lalu kebut Bahasa Inggris (25 Des 2026)   // cakupan target: Dengar & Baca saja (0), + Level 1–5, atau semua level
 const CAKUPAN_ING = [[0, "Dengar & Baca saja"], [5, "Dengar & Baca + Level 1–5"], [10, "Dengar & Baca + semua level"]];
 /* Pekerjaan Bahasa Inggris: misi yang belum dimulai = 5 sub level Dengar & Baca (biaya 2 = 10 soal), lalu level sampai cakupan target */
 const sisaInggris = () => { const maks = aturRencana().ingSampai;
@@ -105,7 +106,7 @@ const hariTesPekan = tgl => { const x = (S.hariTes || {})[seninDari(tgl)]; retur
 const tglCoba = x => hariIni(new Date(x.t));
 const cobaTerakhir = id => riwayatTes(id).reduce((p, x) => (!p || x.t > p.t ? x : p), null);
 const tesRelevan = (t, tka, ingT) => (PULAU_TKA.includes(t.pulau) ? !!tka : t.pulau === "big" && !!ingT && !t.tka);
-function aturTes(hari, dari, tka, ingT) {
+function aturTes(hari, dari, tka, ingT, utama) {
   const beku = hariBeku(dari) ? S.rencanaHari.tugas : null;   // tugas hari ini yang sudah dibekukan
   const bekuTes = beku ? beku.filter(t => t.jenis === "sim").map(t => t.tid) : [];
   const boleh = h => !h.piknik && h.jenis !== "rehat" && h.jenis !== "hariH" && !(beku && h.tgl === dari);
@@ -128,10 +129,21 @@ function aturTes(hari, dari, tka, ingT) {
   POS_TES.filter(t => !t.tka && tesRelevan(t, tka, ingT) && tesTerbuka(t) && terbaikTes(t.id) < BATAS_TES && perlu(t)).forEach(t => {
     const m = paling(t), h = pekan.find(x => x.tgl >= m && sah(x, t)) || tambahan.find(x => x.tgl >= m && sah(x, t));
     if (h) pasang(h, t); else posLebih++; });
+  /* Strategi "Utamakan TKA": perkiraan hari materi TKA habis dengan jatah per = kapasitas − 1 (sisa 1 untuk Bahasa
+     Inggris), atau seluruh kapasitas bila dengan itu materi belum habis 14 hari sebelum TKA. Bila materi habis paling
+     lambat 7 hari sebelum TKA, paket simulasi tidak dipasang di sini, tetapi di fase simulasi harian (buatRencana). */
+  let per = 0;
+  if (utama && tka) { const habis = n => { let u = 0; if (!utama.total) return dari;
+      for (const h of hari) { if (h.tgl >= tka) break; if (isi.has(h) || h.piknik || (h.jenis !== "belajar" && h.jenis !== "calon")) continue;
+        u += n; if (u >= utama.total) return h.tgl; } return ""; };
+    per = utama.kap >= 3 ? utama.kap - 1 : utama.kap; let akhirM = habis(per);
+    if (per < utama.kap && (!akhirM || akhirM > tambahHari(tka, -14))) { per = utama.kap; akhirM = habis(per); }
+    if (akhirM && akhirM <= tambahHari(tka, -7)) return { sims: simBelum().filter(perlu).length, simLebih: 0, posLebih, per, tunda: true };
+    per = utama.kap; }
   // Simulasi: slot terakhir menjelang TKA, paket berurutan; paket yang diulang menunggu 7 hari
   const sims = tka ? simBelum().filter(perlu) : [], slot = [...pekan, ...tambahan].filter(h => sah(h, sims[0] || { pulau: "mtk" })).sort((p, q) => (p.tgl < q.tgl ? -1 : 1));
   const antre = [...sims]; slot.slice(-sims.length || slot.length).forEach(h => { if (!sims.length) return; const k = antre.findIndex(t => paling(t) <= h.tgl); if (k >= 0) pasang(h, antre.splice(k, 1)[0]); });
-  return { sims: sims.length, simLebih: antre.length, posLebih };
+  return { sims: sims.length, simLebih: antre.length, posLebih, per };
 }
 /* Sesi tambahan: tes yang nilai terakhirnya di bawah BATAS_TES dan belum pernah mencapainya */
 function remediAktif(hari, tka, ingT) {
@@ -169,20 +181,65 @@ function buatRencana(dari = hariIni()) {
     const piknik = liburPilihan().includes(tgl) && (jenis === "belajar" || jenis === "calon");
     hari.push({ tgl, w, jenis: piknik ? "libur" : jenis, piknik, tugas: [] }); }
   const cepatSet = new Set(cepatPilihan());
-  const tes = aturTes(hari, dari, tka, ingT);
+  const kapasitas = Math.max(1, Math.floor(a.menit / menitPerLevel())), Q = PULAU_TKA.map(sisaLevel), total = tka ? Q[0].length + Q[1].length : 0;
+  /* Strategi "Utamakan TKA" (25 Des 2026): sebelum TKA, Matematika & Bahasa Indonesia mendapat waktu lebih dulu (bila
+     Bahasa Indonesia habis, porsinya ke Matematika); Bahasa Inggris memakai sisa waktu. Sesudah materi TKA habis, setiap
+     hari belajar sampai H-2 menjadi Simulasi TKA bergantian Matematika/Bahasa Indonesia (10 paket resmi, lalu Simulasi
+     TKA Harian dengan soal baru). Sesudah TKA, Bahasa Inggris memakai seluruh waktu belajar (secepatnya, tidak dibagi
+     rata sampai tanggal target), sehingga selesai lebih awal. */
+  const utama = a.strategi === "tka" && !!tka;
+  const tes = aturTes(hari, dari, tka, ingT, utama ? { kap: kapasitas, total } : null);
   hari.forEach(h => { if (h.jenis === "calon") h.jenis = "belajar"; h.cepat = h.jenis === "belajar" && cepatSet.has(h.tgl);
     const e = ekstraHari(h.tgl); if (e && bolehEkstra(h)) { h.ekstra = e; h.ekN = { mtk: 0, bin: 0, big: 0 }; } });
   aturRemedi(hari, dari, tka, ingT);
   // Tugas ekstra: diambil dari antrean pelajaran itu; bila habis, satu tugas "ulangi materi yang lemah"
   const ulangEkstra = (h, pl) => { if (!h.tugas.some(t => t.jenis === "ulang" && t.pl === pl)) h.tugas.push({ jenis: "ulang", pl, ek: 1 }); };
   const plus = h => (h.cepat ? 1 : 0);   // hari cepat: +1 level di atas jatah biasa
-  const belajar = hari.filter(h => h.jenis === "belajar"), kapasitas = Math.max(1, Math.floor(a.menit / menitPerLevel()));
+  const belajar = hari.filter(h => h.jenis === "belajar");
   const kapH = h => Math.max(0, kapasitas - (h.remedi ? 1 : 0)), sisaCap = new Map(belajar.map(h => [h, kapH(h)]));
+  // Matematika & Bahasa Indonesia (hanya sebelum TKA): dibagi rata ke hari belajar; 7 hari belajar terakhir untuk mengulang
+  const belajarTKA = tka ? belajar.filter(h => h.tgl < tka) : [];
+  const awalQ = Q.map(q => q.length || 1);
+  const cadUlang = utama ? 0 : belajarTKA.length > 21 ? 7 : belajarTKA.length > 10 ? 3 : 0, efektif = Math.max(1, belajarTKA.length - cadUlang);
+  const perlu = Math.ceil(total / efektif), target = utama ? tes.per : Math.min(kapasitas, perlu);
+  const ambilTKA = (h, n) => { const it = [];
+    for (let k = 0; k < n && (Q[0].length || Q[1].length); k++) it.push(Q[!Q[1].length ? 0 : !Q[0].length ? 1 : (Q[0].length / awalQ[0] >= Q[1].length / awalQ[1] ? 0 : 1)].shift());
+    it.sort((p, q) => (p.m === q.m ? p.L - q.L : 0)).forEach(x => tambahTugas(h, { jenis: "level", ...x })); sisaCap.set(h, sisaCap.get(h) - it.length); };
+  const ekstraTKA = h => { if (!h.ekstra) return; PULAU_TKA.forEach((pl, i) => {
+    for (let k = 0; k < h.ekstra[pl]; k++) { const x = Q[i].shift(); if (x) { tambahTugas(h, { jenis: "level", ...x }); h.ekN[pl]++; } else { ulangEkstra(h, pl); break; } } }); };
+  const diTKA = new Set(belajarTKA);
+  // Urut tanggal sebelum TKA: jatah harian, lalu tugas ekstra (di atas jatah, juga di hari libur)
+  const isiTKA = () => { (tka ? hari.filter(h => h.tgl < tka && (diTKA.has(h) || h.ekstra)) : []).forEach(h => { if (diTKA.has(h)) ambilTKA(h, Math.min(target, Math.max(0, sisaCap.get(h))) + plus(h)); ekstraTKA(h); });
+    if (Q[0].length || Q[1].length) belajarTKA.forEach(h => ambilTKA(h, sisaCap.get(h))); };   // sisa: isi waktu yang masih kosong
+  /* Fase simulasi harian (strategi "Utamakan TKA"): hari belajar sesudah hari terakhir materi TKA sampai sebelum TKA,
+     bergantian Matematika/Bahasa Indonesia; paket resmi yang belum tuntas lebih dulu (paket yang diulang menunggu 7 hari).
+     Bahasa Inggris di hari itu memakai sisa waktu sesudah 75 menit simulasi. */
+  const simHarian = () => {
+    const dipakai = new Set(hari.flatMap(h => h.tugas.filter(t => t.jenis === "sim").map(t => t.tid)));
+    const resmi = PULAU_TKA.map(pl => simBelum().filter(t => t.pulau === pl && !dipakai.has(t.id)));
+    if (Q[0].length || Q[1].length) return { mulai: "", n: 0, simLebih: resmi[0].length + resmi[1].length };   // materi belum habis sebelum TKA
+    const akhir = [...belajarTKA].reverse().find(h => h.tugas.some(t => t.jenis === "level")), sesudah = akhir ? akhir.tgl : "";
+    const sisaW = Math.max(0, Math.floor((a.menit - TES_MENIT) / menitPerLevel()));
+    let pl = null, mulai = "", n = 0;
+    hari.forEach(h => { if (h.tgl >= tka) return;
+      if (h.jenis === "sim" && !h.posTes) { pl = cariTes(h.tugas[0].tid).pulau; return; }
+      if (!diTKA.has(h) || h.tgl <= sesudah || h.remedi || h.tugas.some(t => t.jenis === "level")) return;
+      pl = pl === "mtk" ? "bin" : "mtk"; const i = PULAU_TKA.indexOf(pl);
+      const k = resmi[i].findIndex(t => { const c = cobaTerakhir(t.id); return !c || tambahHari(tglCoba(c), 7) <= h.tgl; });
+      const tid = k >= 0 ? resmi[i].splice(k, 1)[0].id : AWALAN_LATSIM + pl + "-" + h.tgl;
+      h.jenis = "sim"; h.harian = true; h.cepat = false; h.tugas = [{ jenis: "sim", tid }, ...h.tugas.filter(t => t.jenis !== "ulang" || t.ek)];
+      sisaCap.set(h, sisaW); mulai ||= h.tgl; n++; });
+    return { mulai, n, simLebih: resmi[0].length + resmi[1].length };
+  };
+  let harian = null;
+  if (utama) { isiTKA(); harian = simHarian(); }
+  const capIng = utama ? new Map(belajar.map(h => [h.tgl, Math.max(0, sisaCap.get(h))])) : null;   // sisa waktu sesudah materi TKA
   // Bahasa Inggris dulu (punya tanggal target): jatah harian = sisa pekerjaan dibagi hari latihan sampai tanggal target
   let ing = null;
   const adaTKA = !!tka && PULAU_TKA.some(pl => sisaLevel(pl).length);
   // Sebelum TKA (selama materi TKA masih ada) Bahasa Inggris paling banyak separuh waktu; sesudah TKA seluruh waktu
-  const maksHari = tgl => (adaTKA && tgl < tka ? Math.max(1, Math.floor(kapasitas / 2)) : kapasitas);
+  // Strategi "Utamakan TKA": sebelum TKA hanya sisa waktu sesudah materi TKA / simulasi
+  const maksHari = tgl => (utama ? (tgl < tka ? capIng.get(tgl) || 0 : kapasitas) : adaTKA && tgl < tka ? Math.max(1, Math.floor(kapasitas / 2)) : kapasitas);
   const E = sisaInggris(); let ei = 0;
   const ekstraIng = h => { if (!h.ekstra || !h.ekstra.big) return;
     for (let k = 0; k < h.ekstra.big; k++) { if (ei < E.length) { tambahTugas(h, E[ei++]); h.ekN.big++; } else { ulangEkstra(h, "big"); break; } } };
@@ -198,33 +255,20 @@ function buatRencana(dari = hariIni()) {
     let k = 0;
     hari.filter(h => diE.has(h) || (h.ekstra && h.ekstra.big && h.tgl <= ingT)).forEach(h => {
       if (diE.has(h)) { const kum = Math.ceil(EU * (k + 1) / hariE.length), sudah = E.slice(0, ei).reduce((s, x) => s + x.biaya, 0); k++;
-        isi(h, Math.min(maksHari(h.tgl), kapH(h), Math.max(0, kum - sudah))); isiCepat(h); }
+        isi(h, Math.min(maksHari(h.tgl), kapH(h), utama ? Infinity : Math.max(0, kum - sudah))); isiCepat(h); }
       ekstraIng(h); });
     if (ei < E.length) hariE.forEach(h => isi(h, Math.min(maksHari(h.tgl), kapH(h)) + (ekstra.get(h) || 0)));   // sisa: pakai jatah penuh hari itu
     const akhirE = [...hariE].reverse().find(h => h.tugas.some(t => t.m && cariMisi(t.m).pulau === "big"));
     // Perkiraan selesai dengan pengaturan sekarang (dihitung terus ke depan, bisa bertahun-tahun)
     let perk = null; { let u = 0; for (let t = dari, k = 0; k < 3650 * 2; t = tambahHari(t, 1), k++) { const w = hariKe(t);
-      if (a.hari.includes(w) && a.ingHari.includes(w) && !(tka && t < tka && (a.sim.includes(w) || t === tambahHari(tka, -1))) && t !== tka) u += maksHari(t);
+      if (a.hari.includes(w) && a.ingHari.includes(w) && (utama || !(tka && t < tka && (a.sim.includes(w) || t === tambahHari(tka, -1)))) && t !== tka) u += maksHari(t);
       if (u >= EU) { perk = t; break; } } }
     const kuota = hariE.length ? Math.round(EU / hariE.length * 10) / 10 : 0;
     ing = { batas: ingT, unit: EU, kuota: Math.min(kapasitas, Math.ceil(kuota)), perlu: rata, hari: hariE.length, sisa: E.slice(ei).reduce((s, x) => s + x.biaya, 0),
       selesai: akhirE && akhirE.tgl, perkiraan: perk, menitPerlu: Math.ceil(rata * menitPerLevel() / 5) * 5 };
   }
   hari.filter(h => !(ingT && h.tgl <= ingT)).forEach(ekstraIng);   // tanpa target / sesudah target: dari sisa antrean
-  // Matematika & Bahasa Indonesia (hanya sebelum TKA): dibagi rata ke hari belajar; 7 hari belajar terakhir untuk mengulang
-  const belajarTKA = tka ? belajar.filter(h => h.tgl < tka) : [];
-  const Q = PULAU_TKA.map(sisaLevel), total = tka ? Q[0].length + Q[1].length : 0, awalQ = Q.map(q => q.length || 1);
-  const cadUlang = belajarTKA.length > 21 ? 7 : belajarTKA.length > 10 ? 3 : 0, efektif = Math.max(1, belajarTKA.length - cadUlang);
-  const perlu = Math.ceil(total / efektif), target = Math.min(kapasitas, perlu);
-  const ambilTKA = (h, n) => { const it = [];
-    for (let k = 0; k < n && (Q[0].length || Q[1].length); k++) it.push(Q[!Q[1].length ? 0 : !Q[0].length ? 1 : (Q[0].length / awalQ[0] >= Q[1].length / awalQ[1] ? 0 : 1)].shift());
-    it.sort((p, q) => (p.m === q.m ? p.L - q.L : 0)).forEach(x => tambahTugas(h, { jenis: "level", ...x })); sisaCap.set(h, sisaCap.get(h) - it.length); };
-  const ekstraTKA = h => { if (!h.ekstra) return; PULAU_TKA.forEach((pl, i) => {
-    for (let k = 0; k < h.ekstra[pl]; k++) { const x = Q[i].shift(); if (x) { tambahTugas(h, { jenis: "level", ...x }); h.ekN[pl]++; } else { ulangEkstra(h, pl); break; } } }); };
-  const diTKA = new Set(belajarTKA);
-  // Urut tanggal sebelum TKA: jatah harian, lalu tugas ekstra (di atas jatah, juga di hari libur)
-  (tka ? hari.filter(h => h.tgl < tka && (diTKA.has(h) || h.ekstra)) : []).forEach(h => { if (diTKA.has(h)) ambilTKA(h, Math.min(target, Math.max(0, sisaCap.get(h))) + plus(h)); ekstraTKA(h); });
-  if (Q[0].length || Q[1].length) belajarTKA.forEach(h => ambilTKA(h, sisaCap.get(h)));   // sisa: isi waktu yang masih kosong
+  if (!utama) isiTKA();
   belajarTKA.forEach(h => { if (!h.tugas.length) h.tugas.push({ jenis: "ulang" }); });
   const sisaTakTerbagi = tka ? Q[0].length + Q[1].length : 0;
   hari.filter(h => !(tka && h.tgl < tka)).forEach(ekstraTKA);   // tanpa tanggal TKA / sesudah TKA: dari sisa materi
@@ -233,7 +277,8 @@ function buatRencana(dari = hariIni()) {
     // Pos Tes Penguatan dari orang tua: ditambahkan di atas tugas hari itu
     const k = h.jenis !== "hariH" && h.jenis !== "rehat" && tesKhususPada(h.tgl); if (k) { h.khusus = k.pl; h.tugas.push({ jenis: "khusus", tid: AWALAN_KHUSUS + h.tgl }); } });
   const selesaiMateri = [...belajarTKA].reverse().find(h => h.tugas.some(t => t.jenis === "level" && PULAU_TKA.includes(cariMisi(t.m).pulau)));
-  return { status: "ok", tka, ingT, akhir: tambahHari(ujung, -1), hari, total, target, kapasitas, perlu, simLebih: tes.simLebih, sisaTakTerbagi, menit: a.menit, selesaiMateri: selesaiMateri && selesaiMateri.tgl,
+  return { status: "ok", tka, ingT, akhir: tambahHari(ujung, -1), hari, total, target, kapasitas, perlu, simLebih: harian ? harian.simLebih : tes.simLebih,
+    strategi: utama ? "tka" : "seimbang", harian, sisaTakTerbagi, menit: a.menit, selesaiMateri: selesaiMateri && selesaiMateri.tgl,
     awalSim: (hari.find(h => h.jenis === "sim" && !h.posTes) || {}).tgl, sims: tes.sims, ing,
     posTes: hari.filter(h => h.posTes).map(h => ({ tgl: h.tgl, tid: h.tugas[0].tid })), posLebih: tes.posLebih };
 }
@@ -241,8 +286,8 @@ function buatRencana(dari = hariIni()) {
 /* Titik awal rencana (untuk status "sesuai jadwal") — dibuat ulang bila tanggal TKA berubah */
 function titikAwal(r) {
   const sudah = totalLevelTKA() - r.total;
-  if (!S.rencanaAwal || S.rencanaAwal.tka !== S.tka || sudah < S.rencanaAwal.sudah) {
-    S.rencanaAwal = { tgl: hariIni(), tka: S.tka, sudah, total: r.total, target: r.target, hariBelajar: r.hari.filter(h => (h.jenis === "belajar" || h.piknik) && h.tgl < r.tka).length }; simpanData(false);
+  if (!S.rencanaAwal || S.rencanaAwal.tka !== S.tka || sudah < S.rencanaAwal.sudah || (S.rencanaAwal.strategi || "seimbang") !== r.strategi) {
+    S.rencanaAwal = { tgl: hariIni(), tka: S.tka, sudah, total: r.total, target: r.target, strategi: r.strategi, selesai: r.selesaiMateri || "", hariBelajar: r.hari.filter(h => (h.jenis === "belajar" || h.piknik) && h.tgl < r.tka).length }; simpanData(false);
   }
   return S.rencanaAwal;
 }
@@ -253,8 +298,10 @@ function statusJadwal(r) {
      Dulu memakai aw.hariBelajar yang tersimpan; bila ada target Bahasa Inggris sesudah TKA, angka itu ikut menghitung
      hari sesudah TKA (mis. 350, bukan ±135), sehingga target Matematika & Bahasa Indonesia jauh terlalu kecil dan
      berbeda antarperangkat. */
-  let hariTKA = 0; for (let t = aw.tgl, ujung = tambahHari(aw.tka || r.tka, -1); t < ujung; t = tambahHari(t, 1)) if (a.hari.includes(hariKe(t))) hariTKA++;
-  const harap = hariTKA ? Math.round(aw.total * Math.min(1, lewat / Math.max(1, hariTKA - 3))) : 0, selisih = dikerjakan - harap;
+  // Strategi "Utamakan TKA": materi direncanakan habis pada aw.selesai (lalu simulasi harian), bukan merata sampai H-1
+  const cepatM = aw.strategi === "tka" && aw.selesai;
+  let hariTKA = 0; for (let t = aw.tgl, ujung = cepatM ? tambahHari(aw.selesai, 1) : tambahHari(aw.tka || r.tka, -1); t < ujung; t = tambahHari(t, 1)) if (a.hari.includes(hariKe(t))) hariTKA++;
+  const harap = hariTKA ? Math.round(aw.total * Math.min(1, lewat / Math.max(1, hariTKA - (cepatM ? 0 : 3)))) : 0, selisih = dikerjakan - harap;
   const x = { selisih, harap, dikerjakan, sejak: aw.tgl };
   return selisih >= 3 ? { kls: "cepat", teks: `🚀 Lebih cepat ${selisih} level dari jadwal`, ...x } : selisih >= -1 ? { kls: "pas", teks: "👍 Sesuai jadwal", ...x }
     : { kls: "kejar", teks: `⏳ Tertinggal ${-selisih} level — ayo kejar sedikit demi sedikit`, ...x };
@@ -550,8 +597,9 @@ function lRencana() {
         <li>⏱️ Waktu belajar <b>${r.menit} menit</b> sehari (±${r.kapasitas} level) · hari belajar ${aturRencana().hari.map(i => HARI_SINGKAT[i]).join(", ")}${r.tka ? ` · hari simulasi ${aturRencana().sim.map(i => HARI_SINGKAT[i]).join(", ") || "–"}` : ""}.</li>
         ${r.tka ? `<li>🎯 Target <b>${r.target} level</b> per hari belajar${r.selesaiMateri ? ` · materi selesai sekitar <b>${tglIndo(r.selesaiMateri)}</b>` : r.total ? "" : " · semua materi sudah selesai 🎉"}.</li>` : `<li>🗓️ Tanggal TKA belum diisi atau sudah lewat: rencana hanya untuk program Bahasa Inggris.</li>`}
         ${r.posTes.length || r.posLebih ? `<li>📝 Pos Tes terjadwal: ${r.posTes.map(p => `<b>${judulTes(cariTes(p.tid))} ${cariPulau(cariTes(p.tid).pulau).judul}</b> ${tglRingkas(p.tgl)}`).join(", ") || "–"}${r.posLebih ? ` (${r.posLebih} belum kebagian hari)` : ""}. Pos Tes dijadwalkan begitu semua misi di pos itu selesai; hari itu hanya Pos Tes (75 menit).</li>` : ""}
-        ${r.tka && r.sims ? `<li>📝 ${r.sims} paket Simulasi TKA dijadwalkan mulai <b>${r.awalSim ? tglIndo(r.awalSim) : "–"}</b>${r.simLebih ? ` (${r.simLebih} paket belum kebagian hari — tambah hari simulasi)` : ""}.</li>` : ""}
-        ${r.ing ? (r.ing.sisa ? `<li class="rc-awas">⚠️ Bahasa Inggris tidak cukup waktu sampai ${tglIndo(r.ing.batas)}: perlu ±${r.ing.perlu} tugas per hari latihan (±${r.ing.menitPerlu} menit khusus Bahasa Inggris), sedangkan waktunya ±${r.kapasitas} tugas sehari${r.tka && r.total ? " (sebelum TKA hanya separuh, karena materi TKA diutamakan)" : ""}.
+        ${r.strategi === "tka" ? `<li>🧭 Strategi <b>Utamakan TKA</b>: materi Matematika &amp; Bahasa Indonesia ±${r.target} level sehari${r.target < r.kapasitas ? ", sisanya Bahasa Inggris" : ""}; bila Bahasa Indonesia habis lebih dulu, waktunya untuk Matematika.${r.harian && r.harian.n ? ` Sesudah materi habis, <b>Simulasi TKA setiap hari belajar</b> mulai <b>${tglIndo(r.harian.mulai)}</b> (${r.harian.n} hari, Matematika &amp; Bahasa Indonesia bergantian; paket resmi dulu, lalu Simulasi TKA Harian dengan soal baru).` : ""} Sesudah TKA, Bahasa Inggris memakai seluruh waktu belajar.</li>` : ""}
+        ${r.tka && r.sims && !(r.harian && r.harian.n) ? `<li>📝 ${r.sims} paket Simulasi TKA dijadwalkan mulai <b>${r.awalSim ? tglIndo(r.awalSim) : "–"}</b>${r.simLebih ? ` (${r.simLebih} paket belum kebagian hari — tambah hari simulasi)` : ""}.</li>` : ""}
+        ${r.ing ? (r.ing.sisa ? `<li class="rc-awas">⚠️ Bahasa Inggris tidak cukup waktu sampai ${tglIndo(r.ing.batas)}: perlu ±${r.ing.perlu} tugas per hari latihan (±${r.ing.menitPerlu} menit khusus Bahasa Inggris), sedangkan waktunya ±${r.kapasitas} tugas sehari${r.tka && r.total ? (r.strategi === "tka" ? " (sebelum TKA hanya sisa waktu sesudah materi TKA dan simulasi)" : " (sebelum TKA hanya separuh, karena materi TKA diutamakan)") : ""}.
             Dengan pengaturan sekarang, Bahasa Inggris selesai sekitar <b>${r.ing.perkiraan ? tglIndo(r.ing.perkiraan) : "lebih dari 20 tahun lagi"}</b>. Mundurkan target, tambah hari latihan, atau tambah menit belajar.</li>`
           : `<li>🌍 Bahasa Inggris: ±${r.ing.kuota} tugas per hari latihan (${r.ing.hari} hari)${r.ing.selesai ? `, selesai sekitar <b>${tglIndo(r.ing.selesai)}</b>` : ""}. Satu sub level Dengar &amp; Baca dihitung 2 tugas.</li>`)
           : `<li>🌍 Bahasa Inggris belum masuk rencana. Isi <b>Target selesai Bahasa Inggris</b> di Orang Tua → Pengaturan untuk menjadwalkannya.</li>`}

@@ -74,6 +74,55 @@ function obMinggu() {
       ${kotak("🎯", pct === null ? "–" : pct + "%", "jawaban benar", nilai(pct, 80, 65))}${kotak("⏱️", lamaTeks(detik, "–"), "waktu mengerjakan")}</div></section>`;
 }
 
+/* (3b) Perkiraan selesai (25 Des 2026): dari rencana hari ini (buatRencana), dengan asumsi anak mengerjakan tepat sesuai
+   target harian. Matematika & Bahasa Indonesia dijadwalkan sampai sebelum TKA; level yang tidak muat = "belum terkejar".
+   Bahasa Inggris: tanggal tugas terakhir menurut jadwal (merata sampai target) dan perkiraan paling cepat (jatah penuh).
+   Pembanding: rencana yang sama tanpa tugas ekstra & percepatan mulai hari ini → berapa level yang dihemat. */
+function obPerkiraan(r) {
+  if (!r || r.status !== "ok") return "";
+  const kumpul = rr => { const akhir = {}, n = {}; rr.hari.forEach(h => h.tugas.forEach(t => { if ((t.jenis === "level" || t.jenis === "sub") && cariMisi(t.m)) {
+    const pl = cariMisi(t.m).pulau; akhir[pl] = h.tgl; n[pl] = (n[pl] || 0) + t.sampai - t.dari + 1; } })); return { akhir, n }; };
+  const k = kumpul(r), sisa = pl => misiPulau(pl).reduce((s, m) => s + 10 - dataMisi(m.id).lv, 0);
+  let hemat = 0;
+  if (r.tka && (jumlahEkstra(ekstraHari(hariIni())) || Object.keys(S.ekstraPilihan || {}).some(t => t >= hariIni() && ekstraHari(t)) || cepatPilihan().length)) {
+    const e = S.ekstraPilihan, c = S.cepatPilihan;
+    try { S.ekstraPilihan = {}; S.cepatPilihan = []; hemat = Math.max(0, buatRencana().sisaTakTerbagi - r.sisaTakTerbagi); } finally { S.ekstraPilihan = e; S.cepatPilihan = c; }
+  }
+  const tglP = t => `${HARI_SINGKAT[hariKe(t)]}, ${tglIndo(t)}`;
+  /* Pembanding strategi (25 Des 2026): rencana yang sama dengan strategi lainnya (Seimbang ↔ Utamakan TKA) */
+  const NAMA_STRATEGI = { seimbang: "⚖️ Seimbang", tka: "🎯 Utamakan TKA" }, jmlSim = rr => rr.hari.filter(h => h.jenis === "sim" && !h.posTes && h.tgl < rr.tka).length;
+  const lain = r.tka ? (() => { const a0 = S.atur; try { S.atur = { ...(a0 || {}), strategi: r.strategi === "tka" ? "seimbang" : "tka" }; return buatRencana(); } finally { S.atur = a0; } })() : null;
+  const banding = lain && lain.status === "ok" ? (() => { const k2 = kumpul(lain), t = pl => (sisa(pl) ? (k2.akhir[pl] ? tglRingkas(k2.akhir[pl]) : "–") : "selesai");
+    const ig = lain.ing ? (lain.ing.selesai ? tglRingkas(lain.ing.selesai) : "–") : "";
+    return `<p class="ket ob-pk-banding">🧭 Strategi sekarang <b>${NAMA_STRATEGI[r.strategi]}</b> (${jmlSim(r)} hari Simulasi TKA${r.sisaTakTerbagi ? `, ${r.sisaTakTerbagi} level belum terkejar` : ""}). Bila memakai <b>${NAMA_STRATEGI[lain.strategi]}</b>: Matematika ${t("mtk")}, Bahasa Indonesia ${t("bin")}${ig ? `, Bahasa Inggris ${ig}` : ""} · ${jmlSim(lain)} hari Simulasi TKA${lain.sisaTakTerbagi ? ` · ${lain.sisaTakTerbagi} level belum terkejar` : ""}. Ubah di Pengaturan → Strategi rencana.</p>`; })() : "";
+  const baris = PULAU.map(p => { const s = sisa(p.id), tot = misiPulau(p.id).length * 10, pr = Math.round((tot - s) / tot * 100);
+    let tgl = "", ket = "", kls = "";
+    if (p.id !== "big") {
+      if (!s) { tgl = "Sudah selesai 🎉"; kls = "ok"; }
+      else if (!r.tka) { tgl = "–"; ket = "Isi tanggal TKA di Pengaturan untuk menjadwalkannya."; }
+      else { const belum = Math.max(0, s - (k.n[p.id] || 0)); tgl = k.akhir[p.id] ? tglP(k.akhir[p.id]) : "–";
+        if (belum) { kls = "awas"; ket = `⚠️ <b>${belum} level belum terkejar</b> sebelum TKA (${tglRingkas(r.tka)}). Tambah tugas ekstra ${p.judul} ±${belum} level, menit belajar, atau hari belajar.`; }
+        else { kls = "ok"; ket = `✅ Selesai ${selisihHari(k.akhir[p.id], r.tka)} hari sebelum TKA (${tglRingkas(r.tka)}).`; } }
+      if (r.tka && r.harian && r.harian.n && p.id === "bin") ket += ` 🎯 Mulai <b>${tglRingkas(r.harian.mulai)}</b>: Simulasi TKA setiap hari belajar (${r.harian.n} hari), Matematika &amp; Bahasa Indonesia bergantian.`;
+    } else {
+      const sub = sisaInggris().filter(x => x.jenis === "sub").length;
+      if (!s && !sub) { tgl = "Sudah selesai 🎉"; kls = "ok"; }
+      else if (!r.ing) { tgl = "–"; ket = "Belum masuk rencana. Isi Target selesai Bahasa Inggris di Pengaturan."; }
+      else { tgl = r.ing.selesai ? tglP(r.ing.selesai) : "–"; kls = r.ing.sisa ? "awas" : "ok";
+        ket = r.ing.sisa ? `⚠️ Belum muat sampai target ${tglRingkas(r.ing.batas)}. Dengan pengaturan sekarang selesai sekitar <b>${r.ing.perkiraan ? tglIndo(r.ing.perkiraan) : "lebih dari 20 tahun lagi"}</b>.`
+          : r.strategi === "tka" ? `Sebelum TKA memakai sisa waktu; sesudah TKA dikebut dengan seluruh waktu belajar (target ${tglRingkas(r.ing.batas)}).`
+          : `Dijadwalkan merata sampai target ${tglRingkas(r.ing.batas)}${r.ing.perkiraan && r.ing.perkiraan < (r.ing.selesai || "") ? ` · paling cepat ±<b>${tglIndo(r.ing.perkiraan)}</b> bila jatah harian dipakai penuh` : ""}.`;
+        if (sub) ket = `Termasuk ${sub} sub level Dengar &amp; Baca. ` + ket; }
+    }
+    return `<div class="ob-pk ${kls}"><div class="ob-pk-atas"><b>${p.ikon} ${p.judul}</b><span class="ket">${s ? `sisa ${s} dari ${tot} level` : "semua level lulus"}</span></div>
+      <div class="ob-pk-tgl">${tgl}</div><div class="batang"><i style="width:${pr}%"></i></div>${ket ? `<p class="ket">${ket}</p>` : ""}</div>`; }).join("");
+  return `<section class="kartu ob-kartu"><div class="ob-judul"><h3>🏁 Perkiraan selesai</h3><span class="ket">dihitung ${tglRingkas(hariIni())}</span></div>
+    <div class="ob-pk-daftar">${baris}</div>
+    ${hemat ? `<p class="ket" style="margin:10px 0 0">➕ Tugas ekstra &amp; percepatan yang terjadwal menghemat <b>${hemat} level</b> Matematika &amp; Bahasa Indonesia sebelum TKA.</p>` : ""}
+    ${banding}
+    <p class="ket" style="margin:8px 0 0">Asumsi: anak mengerjakan <b>tepat sesuai target harian</b> (${aturRencana().menit} menit/hari) dan Pos Tes/Simulasi lulus. Bila sering lebih dari target, tanggalnya maju; bila sering terlewat, mundur. Dihitung ulang setiap hari dari kemajuan nyata.</p></section>`;
+}
+
 /* (3) Perlu perhatian */
 function obPerhatian() {
   const aktif = titikLemah(6).filter(a => a.L > dataMisi(a.m).lv).slice(0, 3);
@@ -136,7 +185,7 @@ function obKaki() {
 function ortuDasbor(el) {
   const kini = obMisiKini(), r = buatRencana(), sj = r.status === "ok" && r.tka ? statusJadwal(r) : null;
   const nLemah = titikLemah(6).filter(a => a.L > dataMisi(a.m).lv).length, nTes = Object.values(S.posTes || {}).reduce((a, rw) => a + rw.length, 0), akhir = obCatatan()[0];
-  el.innerHTML = `${obHero()}${obMinggu()}${obPerhatian()}
+  el.innerHTML = `${obHero()}${obMinggu()}${obPerhatian()}${obPerkiraan(r)}
     <h2 class="ob-h2">Kemajuan per pelajaran</h2><p class="ket ob-sub">Ketuk pelajaran untuk melihat level tiap misi. <span class="ob-legenda"><i class="lulus"></i>lulus <i class="kini"></i>sedang dikerjakan <i></i>belum</span></p>
     ${PULAU.map(pl => obPulau(pl, kini)).join("")}
     ${htmlLaporanOrtu()}

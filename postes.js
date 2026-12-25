@@ -49,12 +49,21 @@ function tesKhusus(id) {
   if (!PULAU.some(p => p.id === pl)) return null;
   return { id, khusus: true, tgl, pulau: pl, no: 0, pos: POS.filter(p => p.pulau === pl).map(p => p.id) };
 }
-const cariTes = id => POS_TES.find(t => t.id === id) || tesKhusus(id);
+/* Simulasi TKA Harian (25 Des 2026): strategi rencana "Utamakan TKA". Sesudah materi Matematika & Bahasa Indonesia
+   habis, setiap hari belajar sampai TKA diisi simulasi bergantian kedua mapel: 10 paket resmi lebih dulu, lalu simulasi
+   harian ini, yaitu 30 soal BARU menurut kisi-kisi TKA (benih acak dari id, sehingga sama di semua perangkat).
+   Id "latsim-<mapel>-<tgl>". Tanpa piala dan tanpa Sesi tambahan; hasilnya tetap tercatat seperti tes lain. */
+const AWALAN_LATSIM = "latsim-";
+function tesLatihan(id) {
+  const m = /^latsim-(mtk|bin)-(\d{4}-\d{2}-\d{2})$/.exec(id || ""); if (!m) return null;
+  return { id, tka: true, latihan: true, pulau: m[1], tgl: m[2], no: 0, paket: "Harian", pos: POS.filter(p => p.pulau === m[1]).map(p => p.id) };
+}
+const cariTes = id => POS_TES.find(t => t.id === id) || tesKhusus(id) || tesLatihan(id);
 const menitTes = t => (t && t.khusus ? KHUSUS_MENIT : TES_MENIT), soalTes = t => (t && t.khusus ? KHUSUS_SOAL : TES_SOAL);
 const tesUntukPos = p => POS_TES.find(t => !t.tka && t.pulau === p.pulau && t.no === p.no);
-const judulTes = t => (t.khusus ? "Pos Tes Penguatan" : t.tka ? `Simulasi TKA ${t.paket}` : `Pos Tes ${t.no}`);
+const judulTes = t => (t.khusus ? "Pos Tes Penguatan" : t.latihan ? "Simulasi TKA Harian" : t.tka ? `Simulasi TKA ${t.paket}` : `Pos Tes ${t.no}`);
 const namaPosTes = pid => { const p = POS.find(x => x.id === pid); return p.pulau !== "bin" ? `Pos ${p.no} · ${p.judul}` : p.judul; };
-const cakupanTes = t => (t.khusus ? `${KHUSUS_SOAL} soal · materi yang masih sulit` : t.tka ? `Paket ${t.paket} · kisi-kisi TKA` : t.pos.length === 1 ? namaPosTes(t.pos[0]) : t.pulau !== "bin" ? `Pos 1–${t.no}` : t.pos.map(id => POS.find(p => p.id === id).judul.replace("Jurus ", "")).join(", "));
+const cakupanTes = t => (t.khusus ? `${KHUSUS_SOAL} soal · materi yang masih sulit` : t.latihan ? "Soal baru · kisi-kisi TKA" : t.tka ? `Paket ${t.paket} · kisi-kisi TKA` : t.pos.length === 1 ? namaPosTes(t.pos[0]) : t.pulau !== "bin" ? `Pos 1–${t.no}` : t.pos.map(id => POS.find(p => p.id === id).judul.replace("Jurus ", "")).join(", "));
 /* Membatalkan hasil tes yang tidak sengaja terkirim (24 Des 2026): S.tesBatal["<idTes>|<t mulai>"] = waktu batal (ikut sinkron,
    digabung). Hasilnya dibuang dari S.posTes, dan soal salahnya dari S.salah (catatan tes: t = mulai + nomor soal),
    di semua perangkat, sehingga nilai terbaik, jadwal tes, Sesi tambahan, dan Dasbor tidak lagi memakainya. Koin & piala tetap. */
@@ -69,7 +78,7 @@ function bersihkanBatal(x) {
 function batalkanTes(tid, t) { S.tesBatal = { ...(S.tesBatal || {}), [tid + "|" + t]: Date.now() }; bersihkanBatal(S); simpanData(); kirimSekarang(); }
 const riwayatTes = id => ((S.posTes && S.posTes[id]) || []).filter(r => !tesDibatal(id, r.t));
 const terbaikTes = id => riwayatTes(id).reduce((a, x) => Math.max(a, x.nilai), -1);
-const tesTerbuka = t => (t.khusus ? t.tgl <= hariIni() : t.tka || t.pos.every(posSelesai));
+const tesTerbuka = t => (t.khusus || t.latihan ? t.tgl <= hariIni() : t.tka || t.pos.every(posSelesai));
 const paketTKA = pulau => POS_TES.filter(t => t.tka && t.pulau === pulau);
 const predikatTes = n => (n >= 85 ? "Istimewa 🌟" : n >= TES_TUNTAS ? "Baik 👍" : n >= 55 ? "Cukup 🙂" : "Perlu belajar lagi 💪");
 const jamTes = dtk => { dtk = Math.max(0, Math.ceil(dtk)); return `${String(Math.floor(dtk / 60)).padStart(2, "0")}:${String(dtk % 60).padStart(2, "0")}`; };
@@ -282,7 +291,7 @@ function kumpulkanTes(waktuHabis) {
     (S.posTes ||= {})[x.tid] = [...riwayatTes(x.tid), { ...rek }].slice(-TES_RIWAYAT);
     catatSalahTes(x.soal, x.jawab, hasil, x.mulai);
     koin = b * 5;
-    if (!t.khusus && nilai >= TES_TUNTAS && !S.piala["tes-" + x.tid]) { S.piala["tes-" + x.tid] = hariIni(); koin += 100;
+    if (!t.khusus && !t.latihan && nilai >= TES_TUNTAS && !S.piala["tes-" + x.tid]) { S.piala["tes-" + x.tid] = hariIni(); koin += 100;
       antrean.push(["perak", "📝", `Piala ${judulTes(t)}!`, `Nilaimu <b>${nilai}</b> di ${judulTes(t)} ${cariPulau(t.pulau).judul}. Kamu siap menghadapi soal TKA!`]); }
     if (t.tka && !S.piala["tka-" + t.pulau] && paketTKA(t.pulau).every(p => terbaikTes(p.id) >= TES_TUNTAS)) { S.piala["tka-" + t.pulau] = hariIni(); koin += 300;
       antrean.push(["emas", "🎯", `Juara Simulasi TKA ${cariPulau(t.pulau).judul}!`, `Kesepuluh paket simulasi TKA ${cariPulau(t.pulau).judul} tuntas dengan nilai ${TES_TUNTAS} ke atas. Kamu benar-benar siap menghadapi TKA!`]); }
@@ -308,7 +317,7 @@ function lHasilTes(rek, koin, waktuHabis, ulang = false) {
       <div style="overflow-x:auto"><table class="tabel-laporan tabel-tes"><thead><tr><th>Materi</th><th>Benar</th><th></th><th>%</th></tr></thead><tbody>${baris}</tbody></table></div>
       <p class="ket">${t.khusus ? (rek.nilai >= TES_TUNTAS ? "Hebat! Materi yang dulu sulit kini makin kuat." : "Tidak apa-apa, tes ini untuk berlatih. Baca pembahasannya pelan-pelan, ya.") + " Pos Tes Penguatan tidak mengubah jadwal dan tugas harianmu."
         : rek.nilai >= TES_TUNTAS ? "Hebat! Pertahankan dengan sering berlatih." : `Raih nilai <b>${TES_TUNTAS}</b> untuk mendapat Piala ${judulTes(t)}.`}${!t.khusus && lemah.length ? ` Ulangi misi di <b>${lemah.join(", ")}</b> supaya makin kuat.` : ""}</p>
-      ${ULAS.coba || t.khusus || rek.nilai >= BATAS_TES || terbaikTes(t.id) >= BATAS_TES ? "" : (() => { const r = buatRencana(), u = r.status === "ok" && r.hari.find(h => h.jenis === "sim" && h.tugas.some(x => x.tid === t.id));
+      ${ULAS.coba || t.khusus || t.latihan || rek.nilai >= BATAS_TES || terbaikTes(t.id) >= BATAS_TES ? "" : (() => { const r = buatRencana(), u = r.status === "ok" && r.hari.find(h => h.jenis === "sim" && h.tugas.some(x => x.tid === t.id));
         return `<p class="ket kotak-remedi">🔧 Nilaimu belum <b>${BATAS_TES}</b>. Mulai besok ada <b>Sesi tambahan</b> setiap hari belajar: bahas soal yang salah + 1 level ulang materi yang lemah (latihan harian dikurangi 1 level).${u ? ` Tes ini diulang <b>${HARI_PENUH[hariKe(u.tgl)]}, ${tglIndo(u.tgl)}</b>.` : " Tes ini diulang 7 hari lagi."}</p>`; })()}
       <div class="tombol-tumpuk"><button class="tbl tbl-utama" id="h-ulas">🔍 Lihat pembahasan</button>
         ${ULAS.coba ? '<button class="tbl tbl-putih" id="h-materi">Kembali ke Materi &amp; Level Soal</button>' : t.khusus ? '<button class="tbl tbl-putih" data-ke="rencana">Kembali ke Rencana 📅</button>' : `<button class="tbl tbl-putih" data-ke="pulau" data-arg="${t.pulau}">Kembali ke Pulau ${cariPulau(t.pulau).judul}</button>`}</div></div>`;
@@ -372,11 +381,11 @@ function lPosTes(tid) {
     ${t.khusus ? `<div class="kartu"><h3>Materi yang dilatih</h3><p class="ket" style="margin:4px 0 8px">Dipilih dari materi yang paling sering salah atau belum lulus (menurut data terbaru). Tes tambahan dari orang tua untuk penguatan: tugas harian dan jadwal Pos Tes tetap.</p><ul class="daftar-tes">${materi}</ul></div>`
       : t.tka ? htmlKisiTKA(t) : `<div class="kartu"><h3>Materi yang diuji</h3><ul class="daftar-tes">${materi}</ul>${buka ? "" : '<p class="ket" style="margin:8px 0 0">🔒 Pos Tes terbuka setelah <b>semua misi</b> di pos yang diuji selesai (sampai Level 10).</p>'}</div>`}
     <div class="kartu"><h3>${t.khusus ? "Aturan" : "Aturan seperti TKA"}</h3><ul class="ket aturan-tes">
-      <li>📄 <b>${soalTes(t)} soal</b> ${t.khusus ? "dari level yang masih sulit, ditambah beberapa soal satu level di bawahnya." : t.tka ? "mengikuti kisi-kisi TKA SD/MI: pilihan ganda, PG kompleks, dan benar–salah (tanpa isian). Soal paket ini selalu sama, jadi nilaimu bisa dibandingkan saat mengulang." : "setara TKA SD (sulit, setara TKA, dan di atas TKA)."}</li>
+      <li>📄 <b>${soalTes(t)} soal</b> ${t.khusus ? "dari level yang masih sulit, ditambah beberapa soal satu level di bawahnya." : t.tka ? "mengikuti kisi-kisi TKA SD/MI: pilihan ganda, PG kompleks, dan benar–salah (tanpa isian). " + (t.latihan ? "Soalnya baru setiap hari, untuk membiasakan diri dengan TKA." : "Soal paket ini selalu sama, jadi nilaimu bisa dibandingkan saat mengulang.") : "setara TKA SD (sulit, setara TKA, dan di atas TKA)."}</li>
       <li>⏱️ Waktu <b>${menitTes(t)} menit</b>. Waktu tetap berjalan walau aplikasi ditutup; bila habis, jawaban dikumpulkan otomatis.</li>
       <li>🔀 Boleh pindah nomor dan menandai <b>ragu-ragu</b>. Tidak ada petunjuk Kiko.</li>
       <li>✔️ Jawaban baru diperiksa setelah dikumpulkan. PG kompleks dan benar–salah dihitung benar bila semua pilihannya tepat.</li>
-      <li>💰 5 koin setiap jawaban benar.${t.khusus ? " Tes penguatan tidak memberi piala dan tidak mengubah jadwal." : ` Nilai <b>${TES_TUNTAS}</b> ke atas pertama kali: <b>Piala ${judulTes(t)}</b> + 100 koin.`}</li></ul></div>
+      <li>💰 5 koin setiap jawaban benar.${t.khusus ? " Tes penguatan tidak memberi piala dan tidak mengubah jadwal." : t.latihan ? " Simulasi harian tidak memberi piala; nilainya tercatat untuk melihat kesiapan." : ` Nilai <b>${TES_TUNTAS}</b> ke atas pertama kali: <b>Piala ${judulTes(t)}</b> + 100 koin.`}</li></ul></div>
     ${riwayat ? `<div class="kartu"><h3>Nilai sebelumnya</h3><ul class="riwayat-tes">${riwayat}</ul></div>` : ""}
     ${tombol}<p class="ket" style="text-align:center">Siapkan kertas coretan dan cari tempat yang tenang 🦉</p>`;
   layar.querySelector("#t-mulai")?.addEventListener("click", () => { bunyi.klik(); mulaiTes(tid); });

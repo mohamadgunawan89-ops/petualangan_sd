@@ -1016,3 +1016,11 @@ details[open] > summary > .ob-panah { transform: rotate(90deg); }
 .ks-arti { background: var(--emas-muda); border-radius: var(--r1); padding: 8px 10px; margin: 6px 0 4px; font-size: 13.5px; line-height: 1.5; }
 .ks-arti p { margin: 0 0 4px; } .ks-arti p:last-child { margin: 0; }
 .rc-aksi-ekstra button[data-ekstra-aksi="kurang"][aria-checked="true"] { border-color: var(--merah); background: var(--merah-muda); }
+/* Perkiraan selesai (25 Des 2026) */
+.ob-pk-daftar { display: grid; gap: 10px; }
+.ob-pk { border: 2px solid var(--garis); border-left-width: 6px; border-radius: var(--r1); padding: 10px 12px; }
+.ob-pk.ok { border-left-color: var(--hijau); } .ob-pk.awas { border-left-color: var(--oranye); }
+.ob-pk-atas { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; align-items: baseline; }
+.ob-pk-tgl { font-family: var(--huruf-judul); font-weight: 800; font-size: 19px; color: var(--gelap); margin: 4px 0 6px; }
+.ob-pk-banding { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--langit); }
+.ob-pk .batang { height: 8px; } .ob-pk p { margin: 6px 0 0; }

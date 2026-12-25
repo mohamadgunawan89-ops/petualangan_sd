@@ -121,6 +121,27 @@ lama tetap ada di berkas soal tetapi tidak dipakai. Bahasa Inggris tidak berubah
   memuat hasil semua tes, kartu 💪 Pos Tes Penguatan di Pos Tes. "Di mana anak kesulitan" diberi kotak **Cara membaca**
   (arti akurasi, warna batang merah < 60% / kuning 60–74% / hijau ≥ 75%, label) dan **Artinya/Saran** per baris.
 
+## Perkiraan selesai (25 Des 2026)
+
+Kartu **🏁 Perkiraan selesai** di Dasbor Ortu (`obPerkiraan` di dasbor.js, sesudah Perlu perhatian): dari `buatRencana()` hari
+ini, tanggal tugas terakhir tiap pelajaran; Matematika/B. Indonesia: level yang tidak muat sebelum TKA = sisa − terjadwal;
+Bahasa Inggris: `r.ing.selesai` (merata sampai target) dan `r.ing.perkiraan` (jatah penuh). Pembanding tanpa tugas ekstra &
+percepatan mulai hari ini → "menghemat N level". Asumsi: anak tepat sesuai target harian.
+
+## Strategi rencana "Utamakan TKA" (25 Des 2026)
+
+`S.atur.strategi` = `"seimbang"` (bawaan) | `"tka"` (Pengaturan → Strategi rencana; ikut `aturRencana()` sehingga daftar hari
+ini disusun ulang saat diganti). Pada `"tka"`:
+- `aturTes(..., {kap, total})` memperkirakan hari materi TKA habis dengan jatah `kap − 1` (atau `kap` bila belum habis H-14).
+  Bila habis paling lambat H-7, paket simulasi tidak dipasang di slot akhir pekan; `target = per`, tanpa cadangan ulang.
+- `buatRencana`: materi TKA diisi lebih dulu (`isiTKA`), lalu `simHarian()`: setiap hari belajar sesudah hari terakhir materi
+  sampai sebelum TKA (kecuali hari Sesi tambahan) menjadi `sim`, bergantian mtk/bin: paket resmi yang belum tuntas dulu
+  (yang diulang menunggu 7 hari), lalu **Simulasi TKA Harian** `latsim-<pl>-<tgl>` (postes.js `tesLatihan`: 30 soal baru dari
+  benih id, tanpa piala/Sesi tambahan). Bahasa Inggris hanya memakai sisa waktu (`capIng`), dan sesudah TKA seluruh kapasitas
+  (tanpa batas kumulatif merata). Hasil: `r.strategi`, `r.harian = {mulai, n, simLebih}`.
+- `statusJadwal`: `rencanaAwal.strategi/selesai`; harapan dihitung sampai hari materi direncanakan habis.
+- Kartu Perkiraan selesai: baris pembanding dengan strategi lain.
+
 ## Membatalkan hasil tes salah kirim (24 Des 2026)
 
 - Dasbor Ortu → Pos Tes & Simulasi TKA → **🗂️ Hasil tes terbaru** (10 terakhir) → **Batalkan**. `S.tesBatal["<idTes>|<t>"]`
