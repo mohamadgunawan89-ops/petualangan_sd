@@ -128,6 +128,13 @@ ini, tanggal tugas terakhir tiap pelajaran; Matematika/B. Indonesia: level yang 
 Bahasa Inggris: `r.ing.selesai` (merata sampai target) dan `r.ing.perkiraan` (jatah penuh). Pembanding tanpa tugas ekstra &
 percepatan mulai hari ini → "menghemat N level". Asumsi: anak tepat sesuai target harian.
 
+## Pos 5 Matematika · Rasio & Skala (26 Des 2026)
+
+`soal/rasio.js` (dimuat sesudah `soal/data.js`, jadi misi `r1` paling akhir di antrean rencana Matematika): `POS.push({ id: "rsi",
+no: 5, tes: false })`, misi `r1` "Perbandingan (rasio) & skala" 10 level + `MATERI.r1`. `tes: false` → tanpa Pos Tes dan tidak
+ikut diuji Pos Tes lain (`POS_TES` menyaring). Paket Simulasi TKA (dan Simulasi TKA Harian) memakai `posTKA(pl)` = pos di
+`KISI_TKA`, sehingga soal paket bertanda benih tetap tidak berubah. Total level TKA menjadi 300 (Matematika 210).
+
 ## Target vs kemajuan nyata berbasis catatan harian (26 Des 2026)
 
 Dulu: Target = kemajuan sampai awal hari ini (dari titik awal `S.rencanaAwal` + potret `rencanaHari.awal`) + tugas hari ini;

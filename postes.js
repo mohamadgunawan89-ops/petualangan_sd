@@ -11,11 +11,12 @@
 
 const TES_SOAL = 30, TES_MENIT = 75, TES_TUNTAS = 70, TES_RIWAYAT = 30, KUNCI_TES = "ptka_sd_tes";
 /* Bobot materi per pos (dibagi ulang sesuai pos yang diuji) */
-const BOBOT_TES = { bil: 12, alj: 5, ukr: 8, dat: 5, tem: 9, pah: 11, nal: 10,
+const BOBOT_TES = { bil: 12, alj: 5, ukr: 8, dat: 5, rsi: 4, tem: 9, pah: 11, nal: 10,
   "e-aku": 5, "e-angka": 6, "e-rumah": 4, "e-giat": 6, "e-tata": 3, "e-baca": 6, "e-teks": 6 };   // Bahasa Inggris (11 Okt 2026)
 /* Sebaran tingkat: 8 soal sulit, 16 setara TKA, 6 di atas TKA */
 const LEVEL_TES = [[7, 8], [8, 16], [9, 6]];
-const POS_TES = PULAU.flatMap(pl => { const ps = POS.filter(p => p.pulau === pl.id);
+/* Pos dengan tes: false (Pos 5 Rasio & Skala, 26 Des 2026) tidak punya Pos Tes dan tidak ikut diuji Pos Tes lain */
+const POS_TES = PULAU.flatMap(pl => { const ps = POS.filter(p => p.pulau === pl.id && p.tes !== false);
   return ps.map((p, i) => ({ id: `${pl.id}-${p.no}`, pulau: pl.id, no: p.no, pos: ps.slice(0, i + 1).map(x => x.id) })); });
 /* Pos TKA (12 Okt 2026): pos terakhir Pulau Matematika & Bahasa Indonesia (mapel TKA SD/MI), 10 paket simulasi.
    Mengacu kerangka asesmen TKA SD/MI (Perkaban BSKAP No. 047/H/AN/2025): 30 soal, 75 menit per mapel; bentuk pilihan
@@ -24,6 +25,8 @@ const POS_TES = PULAU.flatMap(pl => { const ps = POS.filter(p => p.pulau === pl.
    informasi tersurat, memahami (inferensial), menalar/mengevaluasi. Soal tiap paket TETAP (benih acak dari id paket)
    sehingga nilai paket yang sama bisa dibandingkan. Selalu terbuka (latihan menuju hari H). */
 const PAKET_TKA = 10;
+/* Pos yang diuji paket Simulasi TKA = pos di kisi-kisi (bukan semua pos pulau), supaya soal paket yang tetap tidak berubah bila ada pos baru */
+const posTKA = pl => KISI_TKA[pl].flatMap(x => x[2]);
 const LEVEL_TKA = [[6, 6], [7, 8], [8, 12], [9, 4]];          // 6 mudah, 8 sedang, 12 setara TKA, 4 sulit (HOTS)
 const BENTUK_TKA = { pg: 20, pgk: 5, bs: 5 };                 // sasaran bentuk soal per paket
 const KISI_TKA = {
@@ -35,7 +38,7 @@ const KISI_TKA = {
     ["Menalar & mengevaluasi", "simpulan, amanat, fakta & opini, tujuan penulis", ["nal"]]],
 };
 POS_TES.push(...Object.keys(KISI_TKA).flatMap(pl => Array.from({ length: PAKET_TKA }, (_, k) =>
-  ({ id: `${pl}-tka-${k + 1}`, pulau: pl, no: k + 1, paket: k + 1, tka: true, pos: POS.filter(p => p.pulau === pl).map(p => p.id) }))));
+  ({ id: `${pl}-tka-${k + 1}`, pulau: pl, no: k + 1, paket: k + 1, tka: true, pos: posTKA(pl) }))));
 /* Pos Tes Penguatan (23 Des 2026): tes tambahan 15 soal dari materi yang masih sulit, dijadwalkan orang tua lewat
    Rencana → Kalender belajar. Di luar program Pos Tes biasa: tidak mengurangi tugas harian, tidak memicu Sesi tambahan
    atau tes ulang, tanpa piala. S.tesKhusus[tgl] = { pl, t } (hapus: 1 = dibatalkan; ikut sinkron, digabung per tanggal);
@@ -56,7 +59,7 @@ function tesKhusus(id) {
 const AWALAN_LATSIM = "latsim-";
 function tesLatihan(id) {
   const m = /^latsim-(mtk|bin)-(\d{4}-\d{2}-\d{2})$/.exec(id || ""); if (!m) return null;
-  return { id, tka: true, latihan: true, pulau: m[1], tgl: m[2], no: 0, paket: "Harian", pos: POS.filter(p => p.pulau === m[1]).map(p => p.id) };
+  return { id, tka: true, latihan: true, pulau: m[1], tgl: m[2], no: 0, paket: "Harian", pos: posTKA(m[1]) };
 }
 const cariTes = id => POS_TES.find(t => t.id === id) || tesKhusus(id) || tesLatihan(id);
 const menitTes = t => (t && t.khusus ? KHUSUS_MENIT : TES_MENIT), soalTes = t => (t && t.khusus ? KHUSUS_SOAL : TES_SOAL);

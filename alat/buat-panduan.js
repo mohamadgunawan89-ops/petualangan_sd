@@ -35,10 +35,11 @@ const ISI = [
     ["**Level**", "Anak tangga di dalam misi, dari sangat mudah sampai Bos Terakhir.", "Level 1 Sangat Mudah … Level 10 Bos Terakhir"],
   ], [1.2, 2.2, 2.4]),
   TB(["Pulau", "Isi", "Keterangan"], [
-    ["🏝️ **Matematika**", "4 pos · 20 misi · 200 level", "Mapel TKA. Bilangan, Aljabar, Pengukuran & Bangun, Data & Peluang, ditambah **Pos TKA** (10 paket simulasi)."],
+    ["🏝️ **Matematika**", "5 pos · 21 misi · 210 level", "Mapel TKA. Bilangan, Aljabar, Pengukuran & Bangun, Data & Peluang, Rasio & Skala, ditambah **Pos TKA** (10 paket simulasi)."],
     ["📖 **Bahasa Indonesia**", "3 jurus · 9 misi · 90 level", "Mapel TKA. Jurus Menemukan, Memahami, Menalar; setiap soal punya bacaan. Ditambah **Pos TKA**."],
     ["🌍 **Bahasa Inggris**", "7 pos · 54 misi · 540 level", "**Materi tambahan**, tidak diujikan di TKA SD. Tidak dihitung untuk kesiapan TKA dan Piala Raksasa. Setiap misi punya latihan **Dengar & Baca**."],
   ], [1.3, 1.5, 3.6]),
+  KOTAK("info", "Pos 5 · Rasio & Skala", "Satu misi, **Perbandingan (rasio) & skala**: menulis dan menyederhanakan rasio, rasio senilai, mencari bagian bila jumlah atau selisihnya diketahui, soal cerita (resep, harga, bensin), skala peta dan denah, sampai soal bertingkat. Rasio tidak disebut tegas di kisi-kisi TKA SD, tetapi sering muncul di soal latihan dan ujian sekolah. Misi ini paling akhir di antrean rencana Matematika. Pos ini **tanpa Pos Tes** dan tidak masuk paket Simulasi TKA, jadi soal paket yang sudah dikerjakan tidak berubah."),
   H2("Sepuluh level dalam satu misi"),
   TB(["Level", "Tingkat", "Keterangan"], [
     ["1–2", "Sangat Mudah", "Pemanasan, mengenal konsep."],
@@ -192,7 +193,7 @@ const ISI = [
     ["⏳ **Tertinggal N level**", "Anak 2 level atau lebih di belakang target. Sisa pekerjaan otomatis dibagi ke hari berikutnya."],
   ], [2.6, 3.8]),
   H2("Persen siap TKA"),
-  P("**% siap TKA = (level TKA yang lulus ÷ 290 × 70) + (paket simulasi tuntas ÷ 20 × 30)**. Artinya 70% dari penguasaan materi (200 level Matematika + 90 level Bahasa Indonesia) dan 30% dari Simulasi TKA (10 paket × 2 mapel). Bahasa Inggris tidak dihitung."),
+  P("**% siap TKA = (level TKA yang lulus ÷ 300 × 70) + (paket simulasi tuntas ÷ 20 × 30)**. Artinya 70% dari penguasaan materi (210 level Matematika + 90 level Bahasa Indonesia) dan 30% dari Simulasi TKA (10 paket × 2 mapel). Bahasa Inggris tidak dihitung."),
   KOTAK("info", "Contoh", "Anak sudah lulus 145 level TKA dan menuntaskan 4 paket simulasi: 145 ÷ 290 × 70 = 35, ditambah 4 ÷ 20 × 30 = 6, jadi **41% siap TKA**."),
   H2("Tabungan belajar"),
   P("Bila anak lebih cepat dari jadwal, kelebihannya menjadi **tabungan**. Bawaannya semua hari **normal** sesuai rencana. Anak memilih salah satu tombol, lalu mengetuk tanggal dalam 14 hari ke depan:"),
@@ -255,7 +256,7 @@ const ISI = [
     "Baris **🧭 Strategi** membandingkan dengan strategi lain (⚖️ Seimbang ↔ 🎯 Utamakan TKA): tanggal selesai tiap pelajaran, banyak hari Simulasi TKA, dan level yang belum terkejar.",
     "Asumsinya anak mengerjakan **tepat sesuai target harian** dan Pos Tes/Simulasi lulus. Lebih dari target → tanggal maju; sering terlewat → mundur. Dihitung ulang setiap hari."),
   H2("Kemajuan per pelajaran"),
-  P("Satu kartu untuk setiap pulau (Matematika, Bahasa Indonesia, Bahasa Inggris): banyak level yang lulus dari seluruh level (mis. **21/200 level**), batang kemajuan, misi yang sedang dikerjakan, persen benar, dan banyak misi selesai. Ketuk kartunya untuk membuka daftar semua misi, dikelompokkan per pos/jurus. Saat dasbor dibuka, semua kartu pelajaran tertutup."),
+  P("Satu kartu untuk setiap pulau (Matematika, Bahasa Indonesia, Bahasa Inggris): banyak level yang lulus dari seluruh level (mis. **21/210 level**), batang kemajuan, misi yang sedang dikerjakan, persen benar, dan banyak misi selesai. Ketuk kartunya untuk membuka daftar semua misi, dikelompokkan per pos/jurus. Saat dasbor dibuka, semua kartu pelajaran tertutup."),
   TB(["Bagian baris misi", "Arti"], [
     ["**Nama misi**", "Di bawahnya: persen benar dan lama mengerjakan soal di misi itu (bila sudah dimulai)."],
     ["**Batang 10 level**", "Sama seperti di Posisi saat ini: hijau lulus, bergaris sedang dikerjakan, abu-abu belum."],
