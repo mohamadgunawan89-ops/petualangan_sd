@@ -255,7 +255,7 @@ const ISI = [
     "Baris **🧭 Strategi** membandingkan dengan strategi lain (⚖️ Seimbang ↔ 🎯 Utamakan TKA): tanggal selesai tiap pelajaran, banyak hari Simulasi TKA, dan level yang belum terkejar.",
     "Asumsinya anak mengerjakan **tepat sesuai target harian** dan Pos Tes/Simulasi lulus. Lebih dari target → tanggal maju; sering terlewat → mundur. Dihitung ulang setiap hari."),
   H2("Kemajuan per pelajaran"),
-  P("Satu kartu untuk setiap pulau (Matematika, Bahasa Indonesia, Bahasa Inggris): banyak level yang lulus dari seluruh level (mis. **21/200 level**), batang kemajuan, misi yang sedang dikerjakan, persen benar, dan banyak misi selesai. Ketuk kartunya untuk membuka daftar semua misi, dikelompokkan per pos/jurus. Pelajaran yang sedang dikerjakan anak terbuka sendiri saat dasbor dibuka."),
+  P("Satu kartu untuk setiap pulau (Matematika, Bahasa Indonesia, Bahasa Inggris): banyak level yang lulus dari seluruh level (mis. **21/200 level**), batang kemajuan, misi yang sedang dikerjakan, persen benar, dan banyak misi selesai. Ketuk kartunya untuk membuka daftar semua misi, dikelompokkan per pos/jurus. Saat dasbor dibuka, semua kartu pelajaran tertutup."),
   TB(["Bagian baris misi", "Arti"], [
     ["**Nama misi**", "Di bawahnya: persen benar dan lama mengerjakan soal di misi itu (bila sudah dimulai)."],
     ["**Batang 10 level**", "Sama seperti di Posisi saat ini: hijau lulus, bergaris sedang dikerjakan, abu-abu belum."],

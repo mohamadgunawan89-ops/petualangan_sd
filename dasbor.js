@@ -5,7 +5,6 @@
    Bagian yang dibuka orang tua tetap terbuka saat dasbor digambar ulang karena sinkron (obBuka). */
 "use strict";
 const obBuka = new Set();
-let obAwal = true;   // pulau tempat anak sedang belajar dibuka otomatis saat dasbor pertama kali tampil
 
 /* Semua catatan belajar (level misi + Dengar & Baca), terbaru dulu */
 const obCatatan = () => [...(S.log || []), ...(S.logIng || [])].filter(x => cariMisi(x.m)).sort((p, q) => q.t - p.t);
@@ -138,7 +137,6 @@ function obPerhatian() {
 function obPulau(pl, kini) {
   const ms = misiPulau(pl.id), lv = ms.reduce((a, m) => a + dataMisi(m.id).lv, 0), maks = ms.length * 10, sel = ms.filter(m => misiSelesai(m.id)).length;
   const tot = ms.reduce((a, m) => a + dataMisi(m.id).total, 0), ben = ms.reduce((a, m) => a + dataMisi(m.id).benar, 0), mk = obMisiKini(pl.id), k = "p-" + pl.id;
-  if (obAwal && kini && kini.pulau === pl.id) obBuka.add(k);
   const baris = POS.filter(p => p.pulau === pl.id).map(p => { const mp = ms.filter(m => m.pos === p.id);
     return `<div class="ob-pos">${p.ikon} ${pakaiNoPos(pl.id) ? `Pos ${p.no} · ` : ""}${p.judul}<span>${mp.filter(m => misiSelesai(m.id)).length}/${mp.length} misi selesai</span></div>` +
       mp.map(m => { const d = dataMisi(m.id), st = obStatusMisi(m), pc = obPersen(d);
@@ -195,7 +193,6 @@ function ortuDasbor(el) {
     ${obRinci("pt", "📝", "Pos Tes &amp; Simulasi TKA", nTes ? `${nTes}× tes dikerjakan · nilai terbaik tiap tes` : "Belum ada tes yang dikerjakan", htmlPosTesOrtu())}
     ${obRinci("ak", "🕘", "Aktivitas terakhir", akhir ? `Terakhir ${obWaktuLalu(akhir.t)}` : "Belum ada aktivitas", obAktivitas())}
     <p class="ket ob-kaki">${obKaki()}</p>`;
-  obAwal = false;
   if (!el.dataset.obPasang) { el.dataset.obPasang = "1"; el.addEventListener("toggle", e => { const d = e.target; if (d.dataset?.ob) d.open ? obBuka.add(d.dataset.ob) : obBuka.delete(d.dataset.ob); }, true); }
   el.querySelector("[data-ob-ke]")?.addEventListener("click", e => { bunyi.klik(); const d = document.getElementById("ob-" + e.currentTarget.dataset.obKe); if (!d) return; d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }); });
   pasangLaporanOrtu(el); pasangKesulitanOrtu(el);
