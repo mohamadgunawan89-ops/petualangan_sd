@@ -406,17 +406,24 @@ function tugasHariIni(r) {
    Contoh: nyata kemarin 64 level, tugas hari ini 2 level → target 66. Bahasa Inggris dalam "tugas" (sub level = 2).
    Status "lebih cepat/tertinggal" sejak titik awal (statusJadwal) tetap dipakai untuk Tabungan belajar & laporan. */
 function targetHariIni(r, x, k) {
-  const th = tugasHariIni(r); let n = 0, sel = 0;
+  const th = tugasHariIni(r); let n = 0, sel = 0, sisaLv = 0, sisaSub = 0;
   th.tugas.forEach(t => { if (t.jenis !== "level" && t.jenis !== "sub") return;
     const pl = cariMisi(t.m).pulau; if ((k === "tka") !== PULAU_TKA.includes(pl) || (k === "ing" && pl !== "big")) return;
-    const st = statusTugas(t), f = t.jenis === "sub" ? 2 : 1; n += st.n * f; sel += st.sel * f; });
+    const st = statusTugas(t), f = t.jenis === "sub" ? 2 : 1; n += st.n * f; sel += st.sel * f;
+    if (t.jenis === "sub") sisaSub += st.n - st.sel; else sisaLv += st.n - st.sel; });
   const awalHari = th.awal && th.awal.tka !== undefined ? (k === "tka" ? th.awal.tka - S.rencanaAwal.sudah : S.rencanaAwalIng.sisa - th.awal.ing) : null;
   // Pengaman: kemajuan sebelum hari ini tidak boleh melebihi (nyata − level TKA yang baru lulus hari ini menurut riwayat)
   const dariLog = k === "tka" ? x.dikerjakan - lulusBaruHariIni().filter(y => PULAU_TKA.includes(cariMisi(y.m).pulau)).length : Infinity;
   const sebelum = Math.max(0, Math.min(x.dikerjakan, dariLog, awalHari !== null ? awalHari : x.dikerjakan - sel));
   const harap = sebelum + n, selisih = x.dikerjakan - harap, sat = k === "tka" ? "level" : "tugas";
   return { ...x, harap, selisih, kls: selisih > 0 ? "cepat" : selisih === 0 ? "pas" : "kejar",
-    teks: selisih > 0 ? `🚀 Lebih ${selisih} ${sat} dari target` : selisih === 0 ? (n ? "✅ Target hari ini tercapai" : "👍 Sesuai jadwal") : `⏳ Hari ini kurang ${-selisih} ${sat}` };
+    teks: selisih > 0 ? `🚀 Lebih ${selisih} ${sat} dari target` : selisih === 0 ? (n ? "✅ Target hari ini tercapai" : "👍 Sesuai jadwal") : `⏳ Hari ini kurang ${kurangTeks(-selisih, sat, sisaLv, sisaSub)}` };
+}
+/* "Kurang …" dalam butir yang sama dengan halaman Rencana (25 Des 2026): sub level Dengar & Baca disebut sebagai sub level,
+   dengan padanannya dalam tugas (1 sub level = 2 tugas). Bila tidak cocok dengan sisa tugas hari ini, tetap dalam tugas/level. */
+function kurangTeks(kurang, sat, lv, sub) {
+  if (!sub || lv + 2 * sub !== kurang) return `${kurang} ${sat}`;
+  return [lv ? `${lv} level` : "", `${sub} sub level Dengar &amp; Baca`].filter(Boolean).join(" + ") + ` (= ${kurang} tugas)`;
 }
 const logHari = tgl => S.log.filter(x => hariIni(new Date(x.t)) === tgl);
 function statusTugas(t) {
