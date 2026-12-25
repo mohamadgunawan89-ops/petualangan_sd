@@ -57,15 +57,15 @@ let alatTabungan = null;   // "libur" | "cepat" | "ekstra" | null (bawaan: belum
 /* Tugas ekstra dari orang tua (23 Des 2026): S.ekstraPilihan[tgl] = { mtk, bin, big, t } = banyaknya level tambahan
    (Bahasa Inggris: level atau sub level Dengar & Baca) pada tanggal itu, 0–3 per pelajaran. Boleh di hari libur;
    tugas harian tetap (ekstra di atas jatah waktu), diambil dari antrean materi berikutnya pelajaran itu, sehingga
-   materi selesai lebih cepat. Bila materi pelajaran itu sudah habis: "ulangi materi yang lemah". Tidak di hari tes,
-   rehat, dan hari TKA. Ikut sinkron, digabung per tanggal (t terbaru menang). Mengubahnya perlu PIN orang tua. */
+   materi selesai lebih cepat. Bila materi pelajaran itu sudah habis: "ulangi materi yang lemah". Tidak di hari rehat
+   (H-1) dan hari TKA; sejak 26 Des 2026 boleh di hari tes (dikerjakan sesudah tesnya). Ikut sinkron, digabung per tanggal (t terbaru menang). Mengubahnya perlu PIN orang tua. */
 const MAPEL_EKSTRA = ["mtk", "bin", "big"], EKSTRA_MAKS = 3;
 let mapelEkstra = "mtk", aksiEkstra = "tambah";   // aksiEkstra: "tambah" (+1, paling banyak 3) | "kurang" (−1)
 const ekstraHari = tgl => { const x = (S.ekstraPilihan || {})[tgl]; if (!x) return null;
   const e = Object.fromEntries(MAPEL_EKSTRA.map(pl => [pl, Math.max(0, Math.min(EKSTRA_MAKS, +x[pl] || 0))])); return MAPEL_EKSTRA.some(pl => e[pl]) ? e : null; };
 const jumlahEkstra = e => (e ? MAPEL_EKSTRA.reduce((s, pl) => s + e[pl], 0) : 0);
 const teksEkstra = e => MAPEL_EKSTRA.filter(pl => e && e[pl]).map(pl => `${SINGKAT_PULAU[pl]} +${e[pl]}`).join(", ");
-const bolehEkstra = h => !!h && !["sim", "rehat", "hariH"].includes(h.jenis);
+const bolehEkstra = h => !!h && !["rehat", "hariH"].includes(h.jenis);
 /* PIN orang tua untuk tugas ekstra & Pos Tes Penguatan di layar Rencana (HP orang tua tanpa PIN); berlaku 10 menit */
 let izinRencanaSampai = 0;
 function mintaIzinOrtu(lanjut) {
@@ -552,7 +552,7 @@ function kartuTesBeranda() {
   const dekat = x && selisihHari(hariIni(), x.h.tgl) <= 7;
   if (!dekat && !R.length) return "";
   return `<div class="kartu tes-beranda">${dekat ? `<div class="tb-baris"><span class="tb-ikon">${x.t.tka ? "🎯" : "📝"}</span><span class="tb-isi"><b>${x.h.tgl === hariIni() ? "Hari ini" : `${HARI_PENUH[x.h.w]}, ${tglIndo(x.h.tgl)}`}: ${namaTes(x.t)}</b>
-      <span class="ket">${kapanTeks(x.h.tgl)} · ${TES_SOAL} soal · ${TES_MENIT} menit · hari itu tanpa latihan lain${riwayatTes(x.t.id).length ? " · tes ulang" : ""}</span>
+      <span class="ket">${kapanTeks(x.h.tgl)} · ${TES_SOAL} soal · ${TES_MENIT} menit · ${x.h.ekstra ? "hari itu ada tugas ekstra dari orang tua (sesudah tes)" : "hari itu tanpa latihan lain"}${riwayatTes(x.t.id).length ? " · tes ulang" : ""}</span>
       ${x.h.tgl > hariIni() && pilihHariTesHtml(x.h) ? `<span class="ket">Pilih hari tesmu pekan ini:</span>${pilihHariTesHtml(x.h)}` : ""}</span>
       ${x.h.tgl === hariIni() ? `<button class="tbl tbl-utama tbl-kecil" data-ke="postes" data-arg="${x.t.id}">Mulai ▶</button>` : ""}</div>` : ""}
     ${R.map(z => `<div class="tb-baris tb-remedi"><span class="tb-ikon">🔧</span><span class="tb-isi"><b>Sesi tambahan · ${namaTes(z.t)}</b><span class="ket">Nilai ${z.c.nilai} (belum ${BATAS_TES}). Setiap hari belajar: bahas soal yang salah + 1 level ulang, sampai tes ulang ${tglRingkas(z.sampai)}.</span></span></div>`).join("")}</div>`;
@@ -565,7 +565,7 @@ function ingatkanTes() {
   S.pengingatTes = hariIni(); simpanData(false);
   dialog(`<div style="font-size:52px">${x.t.tka ? "🎯" : "📝"}</div><h2>${d === 0 ? "Hari ini ada tes!" : d === 1 ? "Besok ada tes!" : `${d} hari lagi ada tes`}</h2>
     <p class="ket"><b>${namaTes(x.t)}</b><br>${HARI_PENUH[x.h.w]}, ${tglIndo(x.h.tgl)} · ${TES_SOAL} soal · ${TES_MENIT} menit</p>
-    <p class="ket" style="text-align:left">✅ Hari tes tidak ada latihan lain, cukup tesnya saja.<br>🕰️ Siapkan waktu 75 menit tanpa gangguan.<br>📖 ${x.t.tka ? "Soalnya seperti TKA sungguhan." : `Materinya: ${cakupanTes(x.t)}.`}<br>🎯 Targetmu nilai <b>${BATAS_TES}</b>. Kalau belum, ada Sesi tambahan lalu tes ulang 7 hari kemudian.${x.h.akhirPekan && d > 0 ? "<br>📅 Kamu boleh memilih Sabtu atau Minggu di kartu beranda." : ""}</p>`,
+    <p class="ket" style="text-align:left">${x.h.ekstra ? "➕ Ada tugas ekstra dari orang tua hari ini: kerjakan sesudah tesnya." : "✅ Hari tes tidak ada latihan lain, cukup tesnya saja."}<br>🕰️ Siapkan waktu 75 menit tanpa gangguan.<br>📖 ${x.t.tka ? "Soalnya seperti TKA sungguhan." : `Materinya: ${cakupanTes(x.t)}.`}<br>🎯 Targetmu nilai <b>${BATAS_TES}</b>. Kalau belum, ada Sesi tambahan lalu tes ulang 7 hari kemudian.${x.h.akhirPekan && d > 0 ? "<br>📅 Kamu boleh memilih Sabtu atau Minggu di kartu beranda." : ""}</p>`,
     [[d === 0 ? "Mulai tes ▶" : "Siap! 💪", "tbl-utama", d === 0 ? () => tampil("postes", x.t.id) : null], ...(d === 0 ? [["Nanti", "tbl-putih", null]] : [])]);
 }
 /* Kartu di layar Rencana: tes berikutnya, pilihan hari, dan Sesi tambahan */
@@ -574,7 +574,7 @@ const khususBelum = () => Object.keys(S.tesKhusus || {}).filter(k => tesKhususPa
 function kartuJadwalTes(r) {
   const daftar = tesBerikut(r, 4), R = remediAktif(r.hari, r.tka, r.ingT), K = khususBelum();
   if (!daftar.length && !R.length && !K.length) return "";
-  return `<div class="kartu"><h2 class="rc-h2">📝 Jadwal tes</h2><p class="ket" style="margin:0 0 8px">Pos Tes &amp; Simulasi TKA: ${TES_SOAL} soal · ${TES_MENIT} menit · satu tes di akhir pekan (Sabtu atau Minggu pilihanmu). Hari tes tanpa latihan lain. Targetnya nilai <b>${BATAS_TES}</b>.</p>
+  return `<div class="kartu"><h2 class="rc-h2">📝 Jadwal tes</h2><p class="ket" style="margin:0 0 8px">Pos Tes &amp; Simulasi TKA: ${TES_SOAL} soal · ${TES_MENIT} menit · satu tes di akhir pekan (Sabtu atau Minggu pilihanmu). Hari tes tanpa latihan lain, kecuali tugas ekstra dari orang tua. Targetnya nilai <b>${BATAS_TES}</b>.</p>
     <div class="rc-tugas">${daftar.map(({ h, t }) => `<div class="rc-item"><span class="rc-item-ikon">${t.tka ? "🎯" : "📝"}</span><span class="rc-item-isi"><b>${namaTes(t)}</b><span class="ket">${HARI_PENUH[h.w]}, ${tglIndo(h.tgl)} · ${kapanTeks(h.tgl)}${riwayatTes(t.id).length ? " · tes ulang" : ""}${h.akhirPekan ? "" : " · hari tes tambahan"}</span>${h.tgl > hariIni() ? pilihHariTesHtml(h) : ""}</span></div>`).join("")}
       ${K.map(k => `<div class="rc-item"><span class="rc-item-ikon">💪</span><span class="rc-item-isi"><b>Pos Tes Penguatan · ${cariPulau(tesKhususPada(k).pl).judul}</b><span class="ket">${HARI_PENUH[hariKe(k)]}, ${tglIndo(k)} · ${k < hariIni() ? "terlewat, masih bisa dikerjakan" : kapanTeks(k)} · ${KHUSUS_SOAL} soal · ${KHUSUS_MENIT} menit · dari orang tua</span></span>${k <= hariIni() ? `<button class="tbl tbl-utama tbl-kecil" data-ke="postes" data-arg="${AWALAN_KHUSUS + k}">Mulai ▶</button>` : ""}</div>`).join("")}</div>
     ${R.length ? `<ul class="ket rc-catatan">${R.map(z => `<li>🔧 <b>Sesi tambahan ${namaTes(z.t)}</b> (nilai ${z.c.nilai}): setiap hari belajar sampai tes ulang ${tglIndo(z.sampai)}; latihan harian berkurang 1 level.</li>`).join("")}</ul>` : ""}</div>`;
@@ -660,7 +660,7 @@ function lRencana() {
       <ul class="ket rc-catatan">
         <li>⏱️ Waktu belajar <b>${r.menit} menit</b> sehari (±${r.kapasitas} level) · hari belajar ${aturRencana().hari.map(i => HARI_SINGKAT[i]).join(", ")}${r.tka ? ` · hari simulasi ${aturRencana().sim.map(i => HARI_SINGKAT[i]).join(", ") || "–"}` : ""}.</li>
         ${r.tka ? `<li>🎯 Target <b>${r.target} level</b> per hari belajar${r.selesaiMateri ? ` · materi selesai sekitar <b>${tglIndo(r.selesaiMateri)}</b>` : r.total ? "" : " · semua materi sudah selesai 🎉"}.</li>` : `<li>🗓️ Tanggal TKA belum diisi atau sudah lewat: rencana hanya untuk program Bahasa Inggris.</li>`}
-        ${r.posTes.length || r.posLebih ? `<li>📝 Pos Tes terjadwal: ${r.posTes.map(p => `<b>${judulTes(cariTes(p.tid))} ${cariPulau(cariTes(p.tid).pulau).judul}</b> ${tglRingkas(p.tgl)}`).join(", ") || "–"}${r.posLebih ? ` (${r.posLebih} belum kebagian hari)` : ""}. Pos Tes dijadwalkan begitu semua misi di pos itu selesai; hari itu hanya Pos Tes (75 menit).</li>` : ""}
+        ${r.posTes.length || r.posLebih ? `<li>📝 Pos Tes terjadwal: ${r.posTes.map(p => `<b>${judulTes(cariTes(p.tid))} ${cariPulau(cariTes(p.tid).pulau).judul}</b> ${tglRingkas(p.tgl)}`).join(", ") || "–"}${r.posLebih ? ` (${r.posLebih} belum kebagian hari)` : ""}. Pos Tes dijadwalkan begitu semua misi di pos itu selesai; hari itu hanya Pos Tes (75 menit), ditambah tugas ekstra bila orang tua memberikannya.</li>` : ""}
         ${r.strategi === "tka" ? `<li>🧭 Strategi <b>Utamakan TKA</b>: materi Matematika &amp; Bahasa Indonesia ±${r.target} level sehari${r.target < r.kapasitas ? ", sisanya Bahasa Inggris" : ""}; bila Bahasa Indonesia habis lebih dulu, waktunya untuk Matematika.${r.harian && r.harian.n ? ` Sesudah materi habis, <b>Simulasi TKA setiap hari belajar</b> mulai <b>${tglIndo(r.harian.mulai)}</b> (${r.harian.n} hari, Matematika &amp; Bahasa Indonesia bergantian; paket resmi dulu, lalu Simulasi TKA Harian dengan soal baru).` : ""} Sesudah TKA, Bahasa Inggris memakai seluruh waktu belajar.</li>` : ""}
         ${r.tka && r.sims && !(r.harian && r.harian.n) ? `<li>📝 ${r.sims} paket Simulasi TKA dijadwalkan mulai <b>${r.awalSim ? tglIndo(r.awalSim) : "–"}</b>${r.simLebih ? ` (${r.simLebih} paket belum kebagian hari — tambah hari simulasi)` : ""}.</li>` : ""}
         ${r.ing ? (r.ing.sisa ? `<li class="rc-awas">⚠️ Bahasa Inggris tidak cukup waktu sampai ${tglIndo(r.ing.batas)}: perlu ±${r.ing.perlu} tugas per hari latihan (±${r.ing.menitPerlu} menit khusus Bahasa Inggris), sedangkan waktunya ±${r.kapasitas} tugas sehari${r.tka && r.total ? (r.strategi === "tka" ? " (sebelum TKA hanya sisa waktu sesudah materi TKA dan simulasi)" : " (sebelum TKA hanya separuh, karena materi TKA diutamakan)") : ""}.
@@ -736,7 +736,7 @@ function kartuTabungan(r, sj) {
     <h3 class="rc-sub">📅 Pilih tanggal (14 hari ke depan)</h3>
     <p class="ket" style="margin:0 0 8px">${mode === "libur" ? "🌴 Ketuk tanggal yang ingin kamu liburkan." : mode === "cepat" ? "🚀 Ketuk tanggal yang ingin kamu percepat, atau hari libur yang ingin kamu batalkan."
       : mode === "ekstra" ? (aksiEkstra === "kurang" ? `➖ Ketuk tanggal untuk <b>mengurangi</b> 1 ${mapelEkstra === "big" ? "tugas" : "level"} ${judulMapel(mapelEkstra)}. Angka ➕ di tanggal = banyaknya ekstra ${judulMapel(mapelEkstra)} saat ini; sampai 0 berarti batal.`
-        : `➕ Ketuk tanggal untuk menambah 1 ${mapelEkstra === "big" ? "tugas" : "level"} ${judulMapel(mapelEkstra)} (paling banyak ${EKSTRA_MAKS}). Salah pilih? Ketuk <b>➖ Kurangi</b>, lalu ketuk tanggalnya. Hari tes, rehat, dan hari TKA tidak bisa dipilih.`)
+        : `➕ Ketuk tanggal untuk menambah 1 ${mapelEkstra === "big" ? "tugas" : "level"} ${judulMapel(mapelEkstra)} (paling banyak ${EKSTRA_MAKS}). Salah pilih? Ketuk <b>➖ Kurangi</b>, lalu ketuk tanggalnya. Hari tes boleh dipilih (ekstra dikerjakan sesudah tes); hari rehat dan hari TKA tidak.`)
       : adaTKA ? "Semua hari normal sesuai rencana. Pilih 🌴 atau 🚀 di atas, lalu ketuk tanggalnya." : "Pilih ➕ Tugas ekstra di atas, lalu ketuk tanggalnya."}</p>
     <div class="rc-libur-pilih">${calon.map(h => `<button type="button" data-libur="${h.tgl}" class="${h.piknik ? "libur" : h.cepat ? "cepat" : ""} ${h.ekstra ? "ekstra" : ""}" aria-pressed="${!!(h.piknik || h.cepat || (mode === "ekstra" && h.ekstra && h.ekstra[mapelEkstra]))}"><span>${HARI_SINGKAT[h.w]}</span><b>${+h.tgl.slice(8)}</b><i>${isiTgl(h)}</i></button>`).join("") || '<span class="ket">Tidak ada hari belajar dalam 14 hari ke depan.</span>'}</div>
     ${ekstraNanti.length ? `<p class="ket" style="margin:8px 0 0">➕ Tugas ekstra dari orang tua: <b>${ekstraNanti.map(k => `${HARI_SINGKAT[hariKe(k)]} ${tglRingkas(k)} (${teksEkstra(ekstraHari(k))})`).join(", ")}</b>.</p>` : ""}
@@ -768,7 +768,7 @@ const r0Tka = () => !!S.tka && S.tka > hariIni();
 /* Tugas ekstra: ketuk tanggal → +1 untuk pelajaran terpilih (0 → 1 → 2 → 3 → 0) */
 function ubahEkstra(tg) {
   const h = buatRencana().hari.find(x => x.tgl === tg), nama = `${HARI_SINGKAT[hariKe(tg)]} ${tglRingkas(tg)}`;
-  if (!bolehEkstra(h)) { tampilPesan("Hari tes, rehat, dan hari TKA tidak bisa diberi tugas ekstra"); return; }
+  if (!bolehEkstra(h)) { tampilPesan("Hari rehat (H-1) dan hari TKA tidak bisa diberi tugas ekstra"); return; }
   const lama = ekstraHari(tg) || { mtk: 0, bin: 0, big: 0 }, kini = lama[mapelEkstra], satuan = mapelEkstra === "big" ? "tugas" : "level";
   const nm = ({ mtk: "Matematika", bin: "Bahasa Indonesia", big: "Bahasa Inggris" })[mapelEkstra];
   if (aksiEkstra === "kurang" && !kini) { tampilPesan(`${nama}: tidak ada tugas ekstra ${nm} untuk dikurangi`); return; }
