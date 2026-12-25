@@ -286,8 +286,11 @@ function buatRencana(dari = hariIni()) {
 /* Titik awal rencana (untuk status "sesuai jadwal") — dibuat ulang bila tanggal TKA berubah */
 function titikAwal(r) {
   const sudah = totalLevelTKA() - r.total;
-  if (!S.rencanaAwal || S.rencanaAwal.tka !== S.tka || sudah < S.rencanaAwal.sudah || (S.rencanaAwal.strategi || "seimbang") !== r.strategi) {
-    S.rencanaAwal = { tgl: hariIni(), tka: S.tka, sudah, total: r.total, target: r.target, strategi: r.strategi, selesai: r.selesaiMateri || "", hariBelajar: r.hari.filter(h => (h.jenis === "belajar" || h.piknik) && h.tgl < r.tka).length }; simpanData(false);
+  /* Titik awal TIDAK dibuat ulang saat strategi diganti (perbaikan 25 Des 2026): dulu dibuat ulang, tetapi sinkron memilih
+     titik awal yang paling awal (tanpa strategi), sehingga setiap perangkat membuatnya ulang lagi dengan kemajuan saat itu
+     → "Nyata" selalu 0 level walau anak sudah mengerjakan. Strategi kini dibaca dari Pengaturan di statusJadwal. */
+  if (!S.rencanaAwal || S.rencanaAwal.tka !== S.tka || sudah < S.rencanaAwal.sudah) {
+    S.rencanaAwal = { tgl: hariIni(), tka: S.tka, sudah, total: r.total, target: r.target, hariBelajar: r.hari.filter(h => (h.jenis === "belajar" || h.piknik) && h.tgl < r.tka).length }; simpanData(false);
   }
   return S.rencanaAwal;
 }
@@ -298,10 +301,10 @@ function statusJadwal(r) {
      Dulu memakai aw.hariBelajar yang tersimpan; bila ada target Bahasa Inggris sesudah TKA, angka itu ikut menghitung
      hari sesudah TKA (mis. 350, bukan ±135), sehingga target Matematika & Bahasa Indonesia jauh terlalu kecil dan
      berbeda antarperangkat. */
-  // Strategi "Utamakan TKA": materi direncanakan habis pada aw.selesai (lalu simulasi harian), bukan merata sampai H-1
-  const cepatM = aw.strategi === "tka" && aw.selesai;
-  let hariTKA = 0; for (let t = aw.tgl, ujung = cepatM ? tambahHari(aw.selesai, 1) : tambahHari(aw.tka || r.tka, -1); t < ujung; t = tambahHari(t, 1)) if (a.hari.includes(hariKe(t))) hariTKA++;
-  const harap = hariTKA ? Math.round(aw.total * Math.min(1, lewat / Math.max(1, hariTKA - (cepatM ? 0 : 3)))) : 0, selisih = dikerjakan - harap;
+  /* Sama untuk kedua strategi: laju merata dari titik awal sampai H-1. Dengan "Utamakan TKA" anak bekerja lebih cepat dari
+     laju ini, jadi wajar tampil "Lebih cepat"; laju strategi tidak dipakai karena titik awal bisa jauh sebelum strategi dipilih. */
+  let hariTKA = 0; for (let t = aw.tgl, ujung = tambahHari(aw.tka || r.tka, -1); t < ujung; t = tambahHari(t, 1)) if (a.hari.includes(hariKe(t))) hariTKA++;
+  const harap = hariTKA ? Math.round(aw.total * Math.min(1, lewat / Math.max(1, hariTKA - 3))) : 0, selisih = dikerjakan - harap;
   const x = { selisih, harap, dikerjakan, sejak: aw.tgl };
   return selisih >= 3 ? { kls: "cepat", teks: `🚀 Lebih cepat ${selisih} level dari jadwal`, ...x } : selisih >= -1 ? { kls: "pas", teks: "👍 Sesuai jadwal", ...x }
     : { kls: "kejar", teks: `⏳ Tertinggal ${-selisih} level — ayo kejar sedikit demi sedikit`, ...x };

@@ -139,7 +139,9 @@ ini disusun ulang saat diganti). Pada `"tka"`:
   (yang diulang menunggu 7 hari), lalu **Simulasi TKA Harian** `latsim-<pl>-<tgl>` (postes.js `tesLatihan`: 30 soal baru dari
   benih id, tanpa piala/Sesi tambahan). Bahasa Inggris hanya memakai sisa waktu (`capIng`), dan sesudah TKA seluruh kapasitas
   (tanpa batas kumulatif merata). Hasil: `r.strategi`, `r.harian = {mulai, n, simLebih}`.
-- `statusJadwal`: `rencanaAwal.strategi/selesai`; harapan dihitung sampai hari materi direncanakan habis.
+- Titik awal "sesuai jadwal" (`S.rencanaAwal`) TIDAK dibuat ulang saat strategi diganti, dan `statusJadwal` sama untuk
+  kedua strategi. (Versi pertama membuatnya ulang; karena sinkron memilih titik awal paling awal, tiap perangkat membuatnya
+  ulang terus dengan kemajuan saat itu sehingga "Nyata" di Target vs kemajuan nyata selalu 0 level. Diperbaiki 25 Des 2026.)
 - Kartu Perkiraan selesai: baris pembanding dengan strategi lain.
 
 ## Membatalkan hasil tes salah kirim (24 Des 2026)
